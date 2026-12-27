@@ -22,24 +22,13 @@ def test_pvp_determinism():
     assert initial_1 == initial_2
     assert deck_1_start == deck_2_start
 
-    # Simulate play - remove 1st word
-    # Manager 1
-    # To simulate removal, we remove from current_words and call _add_random_words
-    word_to_remove_1 = initial_1[0]
-    # Find ID
-    id_to_remove_1 = [k for k, v in words.items() if v == word_to_remove_1][0]
-    manager1.current_words.remove(id_to_remove_1)
-    added_1 = manager1._add_random_words()
-
-    # Manager 2 - remove SAME word
-    word_to_remove_2 = initial_2[0]
-    id_to_remove_2 = [k for k, v in words.items() if v == word_to_remove_2][0]
-    manager2.current_words.remove(id_to_remove_2)
-    added_2 = manager2._add_random_words()
-
-    # Assert refills identical
-    assert added_1 == added_2
-    assert manager1.get_current_words() == manager2.get_current_words()
+    # Both players make the same successful guesses; the refills must match.
+    for _ in range(3):
+        result_1 = manager1.process_guess([0.9, 0.9, 0.1, 0.1, 0.1], threshold=0.6)
+        result_2 = manager2.process_guess([0.9, 0.9, 0.1, 0.1, 0.1], threshold=0.6)
+        assert set(result_1[0]) == set(result_2[0])
+        assert set(result_1[1]) == set(result_2[1])
+        assert set(manager1.get_current_words()) == set(manager2.get_current_words())
 
 
 def test_pvp_determinism_different_seeds():

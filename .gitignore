@@ -162,3 +162,6 @@ cython_debug/
 /data/
 models/
 .hf_token
+
+# Browser test traces and screenshots
+test-results/

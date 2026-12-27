@@ -15,6 +15,10 @@ Welcome to the canonical documentation for the **Word Similarity Game** (`verbot
 
 - [Development & Deployment Runbook](operations/development-and-deployment.md) — Local `uv` development, Docker Compose deployment, offline embedding precomputation, static asset cache stamping, environment variables, and Prometheus inspection.
 
+### Testing (`docs/`)
+
+- [Testing Guide](testing.md) — Test levels, commands, browser profiles and the device checklist.
+
 ### Architectural Decisions (`docs/adr/`)
 
 - [ADR Index & Lifecycle](adr/README.md) — Immutable log of accepted architectural decisions (`0001`–`0005`) and supersession rules.
@@ -50,6 +54,7 @@ Every knowledge domain in this repository has exactly one authoritative owner. O
 | Runtime HTTP & internal call sequences | [`docs/architecture/call-diagrams.md`](architecture/call-diagrams.md) | Mermaid sequence diagrams |
 | HTTP endpoints, constants, data schemas & metrics | [`docs/architecture/api-and-data.md`](architecture/api-and-data.md) | Verified against FastAPI routes in CI |
 | Local dev, Docker, precompute, cache stamping & ops | [`docs/operations/development-and-deployment.md`](operations/development-and-deployment.md) | References config/env files instead of copying |
+| Test levels, test commands & device checklist | [`docs/testing.md`](testing.md) | Binding rules live in `CODING_STANDARDS.md` |
 | Dictionary paths & embedding model parameters | [`configs/config.yaml`](../configs/config.yaml) | Loaded by `src/data/loader.py` |
 | Environment variable template & defaults | [`.env.example`](../.env.example) | Operational meanings live in the ops runbook |
 | Architectural decisions & trade-off history | [`docs/adr/README.md`](adr/README.md) | Individual ADRs are immutable once `Accepted` |

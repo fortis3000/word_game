@@ -2,7 +2,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from telegram import InlineKeyboardMarkup, WebAppInfo
 from telegram.constants import ParseMode
-from src.telegram_bot.__main__ import start, help_command, GAME_URL
+from src.telegram_bot.__main__ import start, help_command, inline_query, GAME_URL
 
 # Constants for testing
 TEST_USER_ID = 123
@@ -110,3 +110,70 @@ async def test_help_command():
     expected_text = "Click 'Play Word Game' to open the app and start playing! You can search for words related to a hidden context."
     assert expected_text in call_args[0][0]
     assert call_args[1]["parse_mode"] == ParseMode.MARKDOWN
+
+
+def make_inline_query(query: str, cached_username: str | None = "word_bot"):
+    update = MagicMock()
+    update.inline_query.query = query
+    update.inline_query.answer = AsyncMock()
+    context = MagicMock()
+    context.bot.username = cached_username
+    context.bot.get_me = AsyncMock(return_value=MagicMock(username="fetched_bot"))
+    return update, context
+
+
+def answered_results(update):
+    update.inline_query.answer.assert_called_once()
+    assert update.inline_query.answer.call_args.kwargs == {"cache_time": 0}
+    return update.inline_query.answer.call_args.args[0]
+
+
+def button_url(result) -> str:
+    return result.reply_markup.inline_keyboard[0][0].url
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("cached_username", "expected_username"), [("word_bot", "word_bot"), (None, "fetched_bot")]
+)
+async def test_inline_query_offers_a_challenge_in_each_language(cached_username, expected_username):
+    update, context = make_inline_query("", cached_username)
+
+    await inline_query(update, context)
+
+    results = answered_results(update)
+    assert [result.title for result in results] == [
+        "Challenge in English",
+        "Challenge in German",
+        "Challenge in Russian",
+    ]
+    links = [button_url(result) for result in results]
+    seed = links[0].removeprefix(f"https://t.me/{expected_username}?start=").removesuffix("_en")
+    assert len(seed) == 8
+    assert links == [
+        f"https://t.me/{expected_username}?start={seed}_{lang}" for lang in ("en", "de", "ru")
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("cached_username", "expected_username"), [("word_bot", "word_bot"), (None, "fetched_bot")]
+)
+async def test_inline_query_shares_a_score_card(cached_username, expected_username):
+    update, context = make_inline_query("score 270 abc123", cached_username)
+
+    await inline_query(update, context)
+
+    [result] = answered_results(update)
+    assert result.title == "I scored 270!"
+    assert "*270*" in result.input_message_content.message_text
+    assert button_url(result) == f"https://t.me/{expected_username}?start=abc123"
+
+
+@pytest.mark.asyncio
+async def test_inline_query_with_an_incomplete_score_offers_nothing():
+    update, context = make_inline_query("score 270")
+
+    await inline_query(update, context)
+
+    assert answered_results(update) == []

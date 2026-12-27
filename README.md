@@ -46,3 +46,9 @@ Full technical documentation lives under [`docs/`](docs/README.md):
 - [Development & Deployment Runbook](docs/operations/development-and-deployment.md) — Local `uv` setup, Docker Compose, precomputation, cache stamping, and monitoring.
 - [Architecture Decision Records](docs/adr/README.md) — Accepted architectural decisions and template.
 - [Future Development Specifications](docs/specs/README.md) — Specification lifecycle, index, and reusable templates.
+
+---
+
+## Testing
+
+Run `make test` for the unit and functional tests. The test levels, browser tests and the device checklist are described in [docs/testing.md](docs/testing.md).

@@ -11,6 +11,7 @@ The repository targets **Python 3.13+** and uses `uv` with optional dependency g
 - `telegram` — `python-telegram-bot`, `aiohttp`
 - `lint` — `ruff`, `pymarkdownlnt`
 - `test` — `pytest`, `pytest-asyncio`, `pytest-cov`
+- `e2e` — browser test dependencies (see the [Testing Guide](../testing.md))
 
 Install dependencies for local development:
 

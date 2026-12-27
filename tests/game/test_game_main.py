@@ -1,10 +1,10 @@
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from src.game.main import GameState, WordGame, WordManager, load_words
+from src.game.main import GameState, WordGame, WordManager
 from src.shared.embedding_client import EmbeddingClient
+from tests.support.clock import FakeClock
 
 # Constants for testing
 TEST_TARGET_WORDS_COUNT = 5
@@ -15,16 +15,6 @@ TEST_SIMILARITY_MEDIUM = 0.8
 TEST_SIMILARITY_LOW = 0.1
 TEST_SIMILARITY_BELOW_THRESHOLD = 0.4
 TEST_SIMILARITY_THRESHOLD_ALT = 0.7
-TEST_WORD_ID_0 = 0
-TEST_WORD_ID_1 = 1
-TEST_WORD_ID_2 = 2
-TEST_WORD_ID_3 = 3
-TEST_WORD_ID_4 = 4
-TEST_WORD_ID_5 = 5
-TEST_WORD_ID_6 = 6
-TEST_WORD_ID_7 = 7
-TEST_WORD_ID_8 = 8
-TEST_WORD_ID_9 = 9
 TEST_TWO_WORDS = 2
 TEST_ONE_WORD = 1
 TEST_THREE_WORDS = 3
@@ -38,40 +28,24 @@ TEST_SIMILARITY_0_5 = 0.5
 @pytest.fixture
 def sample_words():
     return {
-        TEST_WORD_ID_0: "apple",
-        TEST_WORD_ID_1: "banana",
-        TEST_WORD_ID_2: "orange",
-        TEST_WORD_ID_3: "grape",
-        TEST_WORD_ID_4: "strawberry",
-        TEST_WORD_ID_5: "blueberry",
-        TEST_WORD_ID_6: "raspberry",
-        TEST_WORD_ID_7: "pineapple",
-        TEST_WORD_ID_8: "mango",
-        TEST_WORD_ID_9: "kiwi",
+        0: "apple",
+        1: "banana",
+        2: "orange",
+        3: "grape",
+        4: "strawberry",
+        5: "blueberry",
+        6: "raspberry",
+        7: "pineapple",
+        8: "mango",
+        9: "kiwi",
     }
 
 
-# --- Tests for load_words function ---
-def test_load_words_valid_file(tmp_path):
-    # Create a dummy CSV file
-    csv_content = "id,word\n0,hello\n1,world"
-    file_path = tmp_path / "test_words.csv"
-    file_path.write_text(csv_content)
-    words = load_words(file_path)
-    assert words == {TEST_WORD_ID_0: "hello", TEST_WORD_ID_1: "world"}
-
-
-def test_load_words_empty_file(tmp_path):
-    csv_content = "id,word"
-    file_path = tmp_path / "empty_words.csv"
-    file_path.write_text(csv_content)
-    words = load_words(file_path)
-    assert words == {}
-
-
-def test_load_words_non_existent_file():
-    with pytest.raises(FileNotFoundError):
-        load_words(Path("non_existent.csv"))
+@pytest.fixture
+def clock(monkeypatch):
+    fake = FakeClock()
+    monkeypatch.setattr("src.game.main.time", fake)
+    return fake
 
 
 # --- Tests for WordManager class ---
@@ -87,10 +61,10 @@ def test_word_manager_init(sample_words):
 
 def test_word_manager_get_available_words(sample_words):
     manager = WordManager(sample_words)
-    manager.seen_words.add(TEST_WORD_ID_0)  # 'apple'
+    manager.seen_words.add(0)  # 'apple'
     available = manager.get_available_words()
-    assert TEST_WORD_ID_0 not in available
-    assert TEST_WORD_ID_1 in available
+    assert 0 not in available
+    assert 1 in available
 
 
 def test_word_manager_init_game(sample_words):
@@ -103,7 +77,7 @@ def test_word_manager_init_game(sample_words):
 
 def test_word_manager_init_game_not_enough_words(sample_words):
     manager = WordManager(
-        {TEST_WORD_ID_0: "one", TEST_WORD_ID_1: "two"},
+        {0: "one", 1: "two"},
         target_words_count=TEST_TARGET_WORDS_COUNT,
     )
     manager.init_game()
@@ -119,7 +93,7 @@ def test_word_manager_init_game_no_words_available():
 
 def test_word_manager_get_current_words(sample_words):
     manager = WordManager(sample_words)
-    manager.current_words = {TEST_WORD_ID_0, TEST_WORD_ID_1}
+    manager.current_words = {0, 1}
     assert manager.get_current_words() == ["apple", "banana"]
 
 
@@ -127,21 +101,21 @@ def test_word_manager_process_guess(sample_words):
     manager = WordManager(sample_words, target_words_count=TEST_TARGET_WORDS_COUNT)
     manager.init_game(seed=42)
     manager.current_words = {
-        TEST_WORD_ID_0,
-        TEST_WORD_ID_1,
-        TEST_WORD_ID_2,
-        TEST_WORD_ID_3,
-        TEST_WORD_ID_4,
+        0,
+        1,
+        2,
+        3,
+        4,
     }  # apple, banana, orange, grape, strawberry
-    remaining_ids = [TEST_WORD_ID_5, TEST_WORD_ID_6, TEST_WORD_ID_7, TEST_WORD_ID_8, TEST_WORD_ID_9]
+    remaining_ids = [5, 6, 7, 8, 9]
     manager.deck = remaining_ids
 
     manager.seen_words = {
-        TEST_WORD_ID_0,
-        TEST_WORD_ID_1,
-        TEST_WORD_ID_2,
-        TEST_WORD_ID_3,
-        TEST_WORD_ID_4,
+        0,
+        1,
+        2,
+        3,
+        4,
     }
 
     # Similarities: apple (0.9), banana (0.8), orange (0.1)
@@ -172,21 +146,21 @@ def test_word_manager_process_guess_max_remove_limit(sample_words):
     manager = WordManager(sample_words, target_words_count=TEST_TARGET_WORDS_COUNT)
     manager.init_game(seed=42)
     manager.current_words = {
-        TEST_WORD_ID_0,
-        TEST_WORD_ID_1,
-        TEST_WORD_ID_2,
-        TEST_WORD_ID_3,
-        TEST_WORD_ID_4,
+        0,
+        1,
+        2,
+        3,
+        4,
     }  # apple, banana, orange, grape, strawberry
-    remaining_ids = [TEST_WORD_ID_5, TEST_WORD_ID_6, TEST_WORD_ID_7, TEST_WORD_ID_8, TEST_WORD_ID_9]
+    remaining_ids = [5, 6, 7, 8, 9]
     manager.deck = remaining_ids
 
     manager.seen_words = {
-        TEST_WORD_ID_0,
-        TEST_WORD_ID_1,
-        TEST_WORD_ID_2,
-        TEST_WORD_ID_3,
-        TEST_WORD_ID_4,
+        0,
+        1,
+        2,
+        3,
+        4,
     }
 
     # Similarities: apple (0.9), banana (0.8), orange (0.7)
@@ -216,11 +190,11 @@ def test_word_manager_process_guess_below_threshold(sample_words):
     manager = WordManager(sample_words, target_words_count=TEST_TARGET_WORDS_COUNT)
     manager.init_game(seed=42)
     original_words = {
-        TEST_WORD_ID_0,
-        TEST_WORD_ID_1,
-        TEST_WORD_ID_2,
-        TEST_WORD_ID_3,
-        TEST_WORD_ID_4,
+        0,
+        1,
+        2,
+        3,
+        4,
     }
     manager.current_words = original_words.copy()  # apple, banana, orange, grape, strawberry
     manager.seen_words = original_words.copy()
@@ -246,46 +220,48 @@ def test_word_manager_process_guess_below_threshold(sample_words):
     assert manager.lives == 4
 
 
-def test_word_manager_add_random_words(sample_words):
+def manager_holding_first_five(sample_words, deck):
     manager = WordManager(sample_words, target_words_count=TEST_TARGET_WORDS_COUNT)
-    # Manually setup deck
-    manager.deck = [TEST_WORD_ID_5, TEST_WORD_ID_6, TEST_WORD_ID_7]
-    manager.current_words = {TEST_WORD_ID_0, TEST_WORD_ID_1}  # Need 3 more words
-    manager.seen_words = {
-        TEST_WORD_ID_0,
-        TEST_WORD_ID_1,
-        TEST_WORD_ID_2,
-        TEST_WORD_ID_3,
-        TEST_WORD_ID_4,
-    }  # Some words already seen
+    manager.init_game(seed=42)
+    manager.current_words = {0, 1, 2, 3, 4}
+    manager.seen_words = {0, 1, 2, 3, 4}
+    manager.deck = deck
+    return manager
 
-    added = manager._add_random_words()
-    assert len(added) == TEST_THREE_WORDS
+
+def test_word_manager_refills_cleared_slots_from_the_deck(sample_words):
+    manager = manager_holding_first_five(sample_words, deck=[5, 6, 7])
+
+    removed, added, _ = manager.process_guess([0.9, 0.9, 0.9, 0.1, 0.1], threshold=0.6)
+
+    assert len(removed) == TEST_THREE_WORDS
+    assert sorted(added) == ["blueberry", "pineapple", "raspberry"]
     assert len(manager.current_words) == TEST_TARGET_WORDS_COUNT
-    assert len(manager.seen_words) == TEST_EIGHT_WORDS  # 5 initial + 3 new
+    assert len(manager.seen_words) == TEST_EIGHT_WORDS
 
 
-def test_word_manager_add_random_words_not_needed(sample_words):
-    manager = WordManager(sample_words, target_words_count=TEST_TWO_WORDS)
-    manager.current_words = {TEST_WORD_ID_0, TEST_WORD_ID_1}
-    manager.seen_words = {TEST_WORD_ID_0, TEST_WORD_ID_1}
-    added = manager._add_random_words()
-    assert not added
-    assert len(manager.current_words) == TEST_TWO_WORDS
+def test_word_manager_adds_no_words_when_none_are_cleared(sample_words):
+    manager = manager_holding_first_five(sample_words, deck=[5, 6, 7])
+
+    _, added, _ = manager.process_guess([0.1] * 5, threshold=0.6)
+
+    assert added == []
+    assert manager.current_words == {0, 1, 2, 3, 4}
 
 
-def test_word_manager_add_random_words_no_available(sample_words):
-    manager = WordManager(sample_words, target_words_count=TEST_TARGET_WORDS_COUNT)
-    manager.current_words = {TEST_WORD_ID_0, TEST_WORD_ID_1}
-    manager.seen_words = set(sample_words.keys())  # All words seen
-    added = manager._add_random_words()
-    assert not added
-    assert len(manager.current_words) == TEST_TWO_WORDS
+def test_word_manager_adds_no_words_from_an_empty_deck(sample_words):
+    manager = manager_holding_first_five(sample_words, deck=[])
+
+    removed, added, _ = manager.process_guess([0.9, 0.1, 0.1, 0.1, 0.1], threshold=0.6)
+
+    assert removed == ["apple"]
+    assert added == []
+    assert len(manager.current_words) == 4
 
 
 def test_word_manager_is_game_over(sample_words):
     manager = WordManager(sample_words, target_words_count=TEST_ONE_WORD)
-    manager.current_words = {TEST_WORD_ID_0}
+    manager.current_words = {0}
     manager.seen_words = set(sample_words.keys())  # All words seen
 
     # Deck is empty by default in init, so deck empty = True.
@@ -297,7 +273,7 @@ def test_word_manager_is_game_over(sample_words):
     assert manager.is_game_over()
 
     # If deck has words
-    manager.deck = [TEST_WORD_ID_1]
+    manager.deck = [1]
     manager.current_words = set()
     assert not manager.is_game_over()
 
@@ -313,7 +289,7 @@ def test_word_manager_is_game_over_lives(sample_words):
 def test_word_manager_process_guess_success_lives_unchanged(sample_words):
     manager = WordManager(sample_words, target_words_count=TEST_TARGET_WORDS_COUNT)
     manager.init_game(seed=42)
-    manager.current_words = {TEST_WORD_ID_0}  # apple
+    manager.current_words = {0}  # apple
 
     similarities = [TEST_SIMILARITY_HIGH]  # 0.9 > 0.6
 
@@ -321,6 +297,60 @@ def test_word_manager_process_guess_success_lives_unchanged(sample_words):
     manager.process_guess(similarities, threshold=0.6)
 
     assert manager.lives == initial_lives
+
+
+def test_word_manager_bonus_time_is_two_seconds_per_cleared_word(sample_words, clock):
+    manager = manager_holding_first_five(sample_words, deck=[5, 6, 7])
+
+    manager.process_guess([0.9, 0.9, 0.1, 0.1, 0.1], threshold=0.6)
+
+    assert manager.get_time_remaining() == 124
+
+
+@pytest.mark.parametrize("score", [0.981, 1.0])
+def test_word_manager_rejects_a_guess_above_0_98(sample_words, score):
+    manager = manager_holding_first_five(sample_words, deck=[5, 6, 7])
+
+    with pytest.raises(ValueError, match="too similar"):
+        manager.process_guess([score, 0.9, 0.1, 0.1, 0.1], threshold=0.6)
+
+    assert manager.current_words == {0, 1, 2, 3, 4}
+    assert manager.total_score == 0
+    assert manager.lives == 5
+
+
+def test_word_manager_accepts_a_guess_scoring_exactly_0_98(sample_words):
+    manager = manager_holding_first_five(sample_words, deck=[5])
+
+    removed, _, round_score = manager.process_guess([0.98, 0.1, 0.1, 0.1, 0.1], threshold=0.6)
+
+    assert removed == ["apple"]
+    assert round_score == 98
+
+
+def test_word_manager_timer_stops_while_paused(sample_words, clock):
+    manager = manager_holding_first_five(sample_words, deck=[])
+    clock.advance(10)
+    manager.pause_game()
+    clock.advance(30)
+    assert manager.get_time_remaining() == 110
+
+    manager.pause_game()  # pausing twice keeps the first pause start
+    clock.advance(20)
+    manager.resume_game()
+    clock.advance(5)
+
+    assert manager.get_time_remaining() == 105
+
+
+def test_word_manager_ignores_guesses_after_time_is_up(sample_words, clock):
+    manager = manager_holding_first_five(sample_words, deck=[5])
+    clock.advance(121)
+
+    assert manager.process_guess([0.9, 0.1, 0.1, 0.1, 0.1]) == ([], [], 0)
+    assert manager.get_time_remaining() == 0
+    assert manager.lives == 5
+    assert manager.is_game_over()
 
 
 # --- Tests for WordGame class ---

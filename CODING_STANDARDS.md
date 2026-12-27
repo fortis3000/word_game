@@ -30,10 +30,16 @@ Project-specific engineering rules for `word_game` beyond what Ruff and PyMarkdo
 
 ## Testing
 
-- Mirror `src/` structure under `tests/` (`tests/game/`, `tests/data/`, `tests/shared/`, `tests/telegram_bot/`, `tests/utils/`, `tests/embedding_service/`), plus repository documentation checks under `tests/docs/`.
+`docs/testing.md` is the guide; these are the binding rules.
+
+- Four levels, each with one home: **unit** (`tests/<component>/`, mirroring `src/` and `scripts/`, plus repository documentation checks under `tests/docs/`), **functional** (`tests/functional/`, HTTP journeys through the assembled **Game API**), **browser** (`e2e/`, player journeys in the Web UI), and **device** (the checklist in `docs/testing.md`).
+- Test a behavior at the lowest level that can prove it. Higher levels cover the wiring and do not repeat rule permutations.
 - Test observable behavior at public seams (`WordManager`, `WordGame`, FastAPI routes via `TestClient`, `EmbeddingClient`, `MessageManager`) rather than private helpers.
-- Mock `EmbeddingClient` and `SentenceTransformer` at service boundaries so unit tests remain deterministic, fast, and independent of local 2 GB model weights.
-- Keep aggregate test coverage at or above CI's **80%** threshold (`--fail-under=80`).
+- Functional and browser tests replace only the **Embedding Service**, with the single fake in `tests/support/fake_embedding.py`. Unit tests mock `EmbeddingClient` and `SentenceTransformer` at service boundaries, so no test needs model weights, `data/`, secrets, or internet access.
+- No fixed sleeps and no automatic retries. Control the browser clock and the server clock or session duration instead.
+- Test file names are unique across `tests/`.
+- Running tests must not modify tracked files.
+- Keep coverage of `src/` and `scripts/` at or above CI's **80%** threshold (`--fail-under=80`).
 
 ## Documentation & SSOT
 

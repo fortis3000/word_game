@@ -25,3 +25,15 @@ words using hints provided by a powerful AI.
 - **Multilingual Support**: Play in English, German, or Russian.
 - **Real-time Feedback**: Instant similarity calculations powered by advanced language models.
 - **Bonus Time**: Every correct guess adds time to your clock - how long can you survive?
+
+---
+
+## Pre-Calculated Embeddings
+
+Dictionary **Target Words** can be precomputed offline so the **Embedding Service** serves them from memory without per-request CPU inference:
+
+```bash
+uv run --extra embedding python scripts/precompute_embeddings.py --model-path models/embeddinggemma300
+```
+
+This writes paired `<lang>.meta.json` and `<lang>.f32` artifacts to `data/processed/embeddings/` (or run `make precompute-embeddings`). At runtime, configure `EMBEDDINGS_PATH` to override the artifact directory and set `REQUIRE_PRECOMPUTED_EMBEDDINGS=true` to fail startup if configured language artifacts are missing or stale.

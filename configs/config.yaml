@@ -1,8 +1,15 @@
 data:
   raw_path: "data/raw"
   processed_path: "data/processed"
+  embeddings_path: "data/processed/embeddings"
   default_dict: "data/dicts/DE/nouns/top2000.csv"
   languages:
     en: "data/dicts/EN/all_words/top2000.csv"
     de: "data/dicts/DE/nouns/top2000.csv"
     ru: "data/dicts/RU/all_words/top2000.csv"
+
+embeddings:
+  model_name: "google/embeddinggemma-300M"
+  dimension: 768
+  dtype: "float32"
+  normalize: true

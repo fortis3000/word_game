@@ -13,8 +13,12 @@ services:
       - "8000:8000"
     env_file:
       - ../.env
+    environment:
+      - EMBEDDINGS_PATH=${EMBEDDINGS_PATH:-/app/data/processed/embeddings}
+      - REQUIRE_PRECOMPUTED_EMBEDDINGS=${REQUIRE_PRECOMPUTED_EMBEDDINGS:-false}
     volumes:
       - ../models/embeddinggemma300:/app/model
+      - ../data:/app/data:ro
     command: [ "uv", "run", "uvicorn", "src.embedding_service.main:app", "--host", "0.0.0.0", "--port", "8000" ]
 
   game-app:

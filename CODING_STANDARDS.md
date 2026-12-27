@@ -25,7 +25,7 @@ Project-specific engineering rules for `word_game` beyond what Ruff and PyMarkdo
 
 ## Configuration & Secrets
 
-- Load dictionary paths from `configs/config.yaml` and runtime settings/secrets from environment variables (`EMBEDDING_SERVICE_URL`, `MODEL_PATH`, `GAME_URL`, `TELEGRAM_BOT_TOKEN`, `PROMETHEUS_USER`, `PROMETHEUS_PASSWORD`).
+- Load dictionary paths from `configs/config.yaml` and runtime settings/secrets from environment variables (`EMBEDDING_SERVICE_URL`, `MODEL_PATH`, `EMBEDDINGS_PATH`, `REQUIRE_PRECOMPUTED_EMBEDDINGS`, `GAME_URL`, `TELEGRAM_BOT_TOKEN`, `PROMETHEUS_USER`, `PROMETHEUS_PASSWORD`).
 - Never hardcode secrets, tokens, or machine-local absolute paths that break inside Docker containers or isolated Workspaces.
 
 ## Testing

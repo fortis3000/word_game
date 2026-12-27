@@ -127,6 +127,10 @@ For the browser items you can use `make serve-fake` and open `http://<computer's
 - [ ] The game stays usable after rotating the phone.
 - [ ] The game stays usable after returning from the background.
 - [ ] In Telegram, sharing a score opens the chat picker.
+- [ ] **Live Duel** between two devices: the first 5 words match, and the opponent's guesses do not disturb typing or the keyboard.
+- [ ] Switching to another app on the waiting screen and returning keeps the **Live Duel** open.
+- [ ] Reloading during a **Live Duel** resumes it. Losing the network for longer than the grace period gives the opponent the win.
+- [ ] In Telegram, sharing a **Live Duel** link leaves the Mini App usable, and the link can be opened from the chat to join.
 
 Record each run, for example in the pull request or release notes:
 

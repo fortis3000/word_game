@@ -911,3 +911,98 @@ button:disabled,
         opacity: 0;
     }
 }
+
+/* Live Duel */
+.duel-start-actions {
+    margin-top: 1rem;
+}
+
+.duel-screen:not(.hidden) {
+    text-align: center;
+    padding: 2rem 1rem;
+    background: var(--card-bg);
+    border-radius: 1rem;
+    overflow-y: auto;
+}
+
+.duel-text {
+    margin: 1rem 0;
+    color: var(--text-secondary);
+}
+
+input[type="text"].duel-link {
+    flex: none;
+    max-width: 320px;
+    margin-bottom: 1rem;
+    padding-right: 1rem;
+    text-align: center;
+    text-overflow: ellipsis;
+}
+
+.opponent-strip {
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: baseline;
+    column-gap: 0.75rem;
+    margin-bottom: 0.5rem;
+    padding: 0.2rem 0.5rem;
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    border-radius: 0.5rem;
+    font-size: 0.9rem;
+}
+
+.opponent-label {
+    color: var(--text-muted);
+}
+
+.opponent-value {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.opponent-status {
+    color: var(--accent-light);
+}
+
+.duel-finished-note {
+    display: none;
+    margin: auto;
+    text-align: center;
+    color: var(--text-secondary);
+}
+
+/* The player is done and watches the opponent until the result. */
+.duel-finished .duel-finished-note {
+    display: block;
+}
+
+.duel-finished .words-container,
+.duel-finished .game-bottom-area {
+    display: none;
+}
+
+.duel-dialog {
+    width: 100%;
+    max-width: 360px;
+    margin: 1rem;
+    padding: 1.5rem;
+    text-align: center;
+    background: var(--card-bg);
+    border-radius: 1rem;
+}
+
+.duel-reconnecting {
+    position: fixed;
+    top: 0.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2100;
+    padding: 0.25rem 1rem;
+    border-radius: 9999px;
+    background: var(--accent);
+    color: white;
+    font-size: 0.85rem;
+    pointer-events: none;
+}

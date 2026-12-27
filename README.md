@@ -15,6 +15,7 @@ words using hints provided by a powerful AI.
 
 - **Play Anywhere**: Seamlessly switch between the sleek **Web interface** and the **Telegram Bot**.
 - **PvP Challenges**: Invite friends to a duel! Challenge links ensure you both face the **exact same words**, creating a fair and competitive environment.
+- **Live Duels**: Play 1vs1 in real time. Both players start together on the same words and watch each other's score.
 - **Score Sharing**: Brag about your best streaks and high scores with beautiful, shareable scorecards.
 
 ---

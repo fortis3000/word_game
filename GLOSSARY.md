@@ -5,7 +5,7 @@ Canonical domain vocabulary for the **Word Similarity Game** (`word_game` / `ver
 ## Language
 
 **Game Session**:
-One active playthrough tracked by a unique `session_id` in the **Game API**, holding a `WordGame` instance, its **Deck**, **Lives**, score, and timer until game over or explicit stop.
+One active playthrough tracked by a unique `session_id` in the **Game API**, holding a `WordGame` instance, its **Deck**, **Lives**, score, and timer until game over or explicit stop. A **Live Duel** owns its two sessions, which have no public `session_id`.
 _Avoid_: Match, room, lobby
 
 **Target Words**:
@@ -21,8 +21,12 @@ An optional string or integer used to initialize the **Deck** RNG so multiple pl
 _Avoid_: Game code, salt, challenge token
 
 **PvP Challenge**:
-A competitive mode where players share a link carrying a **Seed** and language code (`<seed>_<lang>` in Telegram deep links, `?seed=&lang=` on Web) to compare scores on identical **Deck** draws.
+An asynchronous competitive mode where players share a link carrying a **Seed** and language code (`<seed>_<lang>` in Telegram deep links, `?seed=&lang=` on Web) to compare scores on identical **Deck** draws. For real-time play see **Live Duel**.
 _Avoid_: Multiplayer mode, duel room
+
+**Live Duel**:
+A real-time contest between exactly two players who start together on identical **Decks**, each in their own **Game Session**, see each other's progress live, and receive one server-decided result.
+_Avoid_: Match, room, lobby, multiplayer mode
 
 **Guess**:
 A player-submitted word (trimmed and lowercased) scored for semantic closeness against every current **Target Word**.

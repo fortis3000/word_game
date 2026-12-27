@@ -17,3 +17,7 @@ game_errors_total = Counter("game_errors_total", "Total game errors", ["error_ty
 game_words_submitted_total = Counter(
     "game_words_submitted_total", "Total words submitted by users", ["client_type"]
 )
+
+# event: created, started, or the reason a Live Duel ended (score, forfeit, abandoned,
+# cancelled, expired)
+game_duels_total = Counter("game_duels_total", "Total Live Duel lifecycle events", ["event"])

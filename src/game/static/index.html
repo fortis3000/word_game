@@ -6,7 +6,7 @@
     <meta name="viewport"
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Word Similarity Game</title>
-    <link rel="stylesheet" href="/css/style.css?h=2f84b9cd">
+    <link rel="stylesheet" href="/css/style.css?h=de3d2535">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
@@ -44,6 +44,9 @@
                 </button>
                 <button id="start-btn" class="primary-btn large-btn">Start Game</button>
             </div>
+            <div class="duel-start-actions hidden" id="duel-start-actions">
+                <button id="duel-create-btn" class="secondary-btn">Live Duel ⚔️</button>
+            </div>
         </main>
 
         <main id="game-area" class="hidden">
@@ -75,6 +78,16 @@
                     </svg>
                 </button>
             </div>
+
+            <div id="opponent-strip" class="opponent-strip hidden">
+                <span id="opponent-label" class="opponent-label">Opponent</span>
+                <span id="opponent-score" class="opponent-value">0</span>
+                <span id="opponent-lives" class="opponent-value">♥ x5</span>
+                <span id="opponent-time" class="opponent-value">2:00</span>
+                <span id="opponent-status" class="opponent-status"></span>
+            </div>
+
+            <p id="duel-finished-note" class="duel-finished-note"></p>
 
             <div class="words-container">
                 <div class="section current-words">
@@ -131,8 +144,68 @@
             <div class="countdown-content">
                 <div id="countdown-label" class="countdown-label">Game starts in</div>
                 <span id="countdown-text" class="countdown-text">3</span>
+                <button id="duel-countdown-leave-btn" class="secondary-btn hidden">Cancel</button>
             </div>
         </div>
+
+        <main id="duel-waiting-screen" class="hidden screen-center duel-screen">
+            <h2 id="duel-waiting-title">Live Duel</h2>
+            <p id="duel-waiting-text" class="duel-text"></p>
+            <input type="text" id="duel-link" class="duel-link" aria-label="Invite link" readonly>
+            <div class="game-over-actions">
+                <button id="duel-share-btn" class="primary-btn">Share link</button>
+                <button id="duel-copy-btn" class="secondary-btn">Copy link</button>
+                <button id="duel-cancel-btn" class="secondary-btn">Cancel</button>
+            </div>
+        </main>
+
+        <main id="duel-join-screen" class="hidden screen-center duel-screen">
+            <h2 id="duel-join-title">Live Duel</h2>
+            <p id="duel-join-text" class="duel-text"></p>
+            <div class="game-over-actions">
+                <button id="duel-join-btn" class="primary-btn large-btn">Join</button>
+                <button class="secondary-btn duel-menu-btn">Main Menu</button>
+            </div>
+        </main>
+
+        <main id="duel-notice-screen" class="hidden screen-center duel-screen">
+            <h2 id="duel-notice-title">Live Duel</h2>
+            <p id="duel-notice-text" class="duel-text"></p>
+            <div class="game-over-actions">
+                <button class="primary-btn duel-menu-btn">Main Menu</button>
+            </div>
+        </main>
+
+        <main id="duel-result-screen" class="hidden screen-center duel-screen">
+            <h2 id="duel-result-title"></h2>
+            <p id="duel-result-reason" class="duel-text"></p>
+            <div id="duel-result-scores" class="stats-grid">
+                <div class="stat-item">
+                    <span class="label" id="duel-result-own-label">You</span>
+                    <span id="duel-result-own" class="value-small">0</span>
+                </div>
+                <div class="stat-item">
+                    <span class="label" id="duel-result-opponent-label">Opponent</span>
+                    <span id="duel-result-opponent" class="value-small">0</span>
+                </div>
+            </div>
+            <div class="game-over-actions">
+                <button class="primary-btn duel-menu-btn">Main Menu</button>
+            </div>
+        </main>
+
+        <div id="duel-leave-dialog" class="countdown-overlay hidden" role="alertdialog"
+            aria-labelledby="duel-leave-question">
+            <div class="duel-dialog">
+                <p id="duel-leave-question" class="duel-text"></p>
+                <div class="game-over-actions">
+                    <button id="duel-leave-stay-btn" class="primary-btn">Keep playing</button>
+                    <button id="duel-leave-confirm-btn" class="secondary-btn">Leave</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="duel-reconnecting" class="duel-reconnecting hidden" role="status">Reconnecting…</div>
 
         <main id="game-over-screen" class="hidden screen-center">
             <h2 id="game-over-title"></h2>
@@ -186,8 +259,9 @@
 
         <div id="toast-container"></div>
     </div>
-    <script src="/js/translations.js?h=7ec019b1"></script>
-    <script src="/js/app.js?h=9b5af74e"></script>
+    <script src="/js/translations.js?h=9e1c2531"></script>
+    <script src="/js/app.js?h=89ff06a4"></script>
+    <script src="/js/duel.js?h=9e9fef25"></script>
 </body>
 
 </html>

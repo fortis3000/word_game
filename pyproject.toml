@@ -38,6 +38,7 @@ game = [
     "uvicorn>=0.38.0",
     "httpx>=0.27.0",
     "prometheus-client>=0.21.0",
+    "websockets>=14.0",
 ]
 # Browser tests (e2e/). Deliberately not part of "all", so ci.yml does not install it.
 e2e = [

@@ -37,7 +37,7 @@ HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
 MARKDOWN_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
 ADR_FILENAME_RE = re.compile(r"^(\d{4})-[a-z0-9-]+\.md$")
-HTTP_METHODS = {"get", "post", "put", "patch", "delete", "options", "head"}
+ROUTE_DECORATORS = {"get", "post", "put", "patch", "delete", "options", "head", "websocket"}
 
 
 def _is_archived_spec(path: Path) -> bool:
@@ -165,7 +165,7 @@ def _extract_fastapi_routes(py_path: Path) -> list[str]:
                 isinstance(func, ast.Attribute)
                 and isinstance(func.value, ast.Name)
                 and func.value.id == "app"
-                and func.attr in HTTP_METHODS
+                and func.attr in ROUTE_DECORATORS
                 and decorator.args
                 and isinstance(decorator.args[0], ast.Constant)
                 and isinstance(decorator.args[0].value, str)
@@ -335,6 +335,10 @@ def test_fastapi_routes_documented_in_api_reference() -> None:
             f"AST extractor found zero FastAPI routes in {py_path.relative_to(REPO_ROOT)}"
         )
         discovered_routes.extend((str(py_path.relative_to(REPO_ROOT)), route) for route in routes)
+
+    assert ("src/game/api.py", "/api/duel/{duel_id}/ws") in discovered_routes, (
+        "AST extractor must also find WebSocket routes"
+    )
 
     missing = [f"{src}: {route}" for src, route in discovered_routes if f"`{route}`" not in api_doc]
     assert not missing, (

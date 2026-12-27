@@ -25,6 +25,12 @@ const shuffleBtn = document.getElementById('shuffle-btn');
 const shareScoreBtnGameover = document.getElementById('share-score-btn-gameover');
 const shareScoreBtnSummary = document.getElementById('share-score-btn-summary');
 
+// Live Duel screens (behavior in duel.js)
+const duelWaitingScreen = document.getElementById('duel-waiting-screen');
+const duelJoinScreen = document.getElementById('duel-join-screen');
+const duelNoticeScreen = document.getElementById('duel-notice-screen');
+const duelResultScreen = document.getElementById('duel-result-screen');
+
 const countdownOverlay = document.getElementById('countdown-overlay');
 const countdownText = document.getElementById('countdown-text');
 
@@ -155,9 +161,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // Check for auto-start parameters (seed + lang)
     const params = new URLSearchParams(window.location.search);
     const urlLang = params.get('lang');
+    const duelId = params.get('duel');
     let autoStarted = false;
 
-    if (urlLang && ['en', 'de', 'ru'].includes(urlLang)) {
+    if (duelId) {
+        openDuelLink(duelId);
+        autoStarted = true;
+    } else if (urlLang && ['en', 'de', 'ru'].includes(urlLang)) {
         selectedLang = urlLang;
 
         langBtns.forEach(b => {
@@ -222,6 +232,7 @@ function selectLanguage(lang, btn) {
         // Show start button and instruction
         if (startActions) {
             startActions.classList.remove('hidden');
+            duelStartActions.classList.remove('hidden');
         } else {
             console.error('startActions element not found');
         }
@@ -296,6 +307,8 @@ function updateStaticText(lang) {
 
     // Countdown
     updateTextContent('countdown-label', getText('countdownLabel', lang));
+
+    updateDuelText(lang);
 }
 
 function updateTextContent(id, text) {
@@ -308,7 +321,10 @@ function updateHTMLContent(id, html) {
     if (el) el.innerHTML = html;
 }
 
-const ALL_SCREENS = [startScreen, gameArea, gameOverScreen, summaryScreen, howToPlayScreen];
+const ALL_SCREENS = [
+    startScreen, gameArea, gameOverScreen, summaryScreen, howToPlayScreen,
+    duelWaitingScreen, duelJoinScreen, duelNoticeScreen, duelResultScreen
+];
 
 function showScreen(activeEl) {
     ALL_SCREENS.forEach(el => {
@@ -322,6 +338,7 @@ function showMainMenu() {
 
     selectedLang = null;
     startActions.classList.add('hidden');
+    duelStartActions.classList.add('hidden');
     langBtns.forEach(b => {
         b.style.border = 'none';
         b.style.opacity = '1';
@@ -382,6 +399,11 @@ async function closeHowToPlay() {
 
 
 async function shuffleWords() {
+    if (duel) {
+        shuffleDuelWords();
+        return;
+    }
+
     if (!sessionId || shuffleBtn.disabled) {
         return;
     }
@@ -463,6 +485,11 @@ async function startGame() {
 }
 
 async function quitGame() {
+    if (duel) {
+        requestDuelLeave();
+        return;
+    }
+
     stopTimer();
     if (!sessionId) {
         showMainMenu();
@@ -505,6 +532,11 @@ async function submitWord() {
     if (!isValidInput(word)) {
         showError();
         wordInput.focus();
+        return;
+    }
+
+    if (duel) {
+        submitDuelGuess(word);
         return;
     }
 
@@ -565,6 +597,12 @@ function showToast(message, type = 'info') {
 }
 
 function updateUI(state) {
+    renderRound(state);
+    updateStats(state);
+}
+
+// Redraw the Target Words and the points of the last round.
+function renderRound(state) {
     currentWordsList.innerHTML = '';
     state.current_words.forEach(word => {
         const li = document.createElement('li');
@@ -579,6 +617,10 @@ function updateUI(state) {
     });
 
     roundScoreEl.textContent = state.round_score > 0 ? `+${state.round_score}` : '';
+}
+
+// Update score, clock, Lives and Shuffle without touching the board or the input.
+function updateStats(state) {
     totalScoreEl.textContent = state.total_score;
 
     if (state.time_remaining !== undefined) {

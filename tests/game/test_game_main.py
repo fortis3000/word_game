@@ -561,3 +561,30 @@ async def test_word_game_play_round_game_over(mock_word_manager, mock_embedding_
 
     game_state = await game.play_round(user_word)
     assert game_state.game_over
+
+
+def test_word_game_get_state_reports_the_game_without_changing_it(mock_embedding_client):
+    manager = WordManager({i: f"word{i}" for i in range(8)}, target_words_count=3)
+    manager.init_game(seed="state")
+    manager.process_guess([0.9, 0.1, 0.1], threshold=0.6)
+    game = WordGame(manager, mock_embedding_client)
+
+    state = game.get_state()
+
+    assert state.current_words == manager.get_current_words()
+    assert (state.total_score, state.lives, state.game_over) == (90, 5, False)
+    assert 121 < state.time_remaining <= 122
+    assert (state.removed_words, state.added_words) == ([], [])
+    assert (state.similarities, state.round_score) == ({}, 0)
+    assert game.get_state().current_words == state.current_words
+    mock_embedding_client.get_similarities.assert_not_called()
+
+
+def test_word_game_get_state_reports_game_over(mock_embedding_client):
+    manager = WordManager({1: "apple"}, initial_lives=1)
+    manager.init_game()
+    manager.process_guess([0.1])
+
+    state = WordGame(manager, mock_embedding_client).get_state()
+
+    assert (state.lives, state.game_over) == (0, True)

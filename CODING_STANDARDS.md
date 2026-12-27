@@ -19,7 +19,7 @@ Project-specific engineering rules for `word_game` beyond what Ruff and PyMarkdo
 
 ## Frontend (`src/game/static/`)
 
-- Keep the Web UI **vanilla JavaScript and plain CSS** (`app.js`, `translations.js`, `style.css`); do not introduce Node build pipelines or JS frameworks unless explicitly specified.
+- Keep the Web UI **vanilla JavaScript and plain CSS** (`app.js`, `duel.js`, `translations.js`, `style.css`); do not introduce Node build pipelines or JS frameworks unless explicitly specified.
 - Preserve the `?h=<hash>` / `__*_HASH__` query-parameter conventions in `src/game/static/index.html` so `scripts/stamp_cache.py` continues to version static assets cleanly.
 - Maintain multilingual UI strings across all supported languages (`en`, `de`, `ru`) in `src/game/static/js/translations.js`.
 

@@ -40,6 +40,7 @@ Project-specific engineering rules for `word_game` beyond what Ruff and PyMarkdo
 - Test file names are unique across `tests/`.
 - Running tests must not modify tracked files.
 - Keep coverage of `src/` and `scripts/` at or above CI's **80%** threshold (`--fail-under=80`).
+- Do not lower the mutation score floor without human approval, and do not change production code only to raise the score.
 
 ## Documentation & SSOT
 

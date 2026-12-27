@@ -1,0 +1,12 @@
+# Cosmic Ray settings for scripts/run_mutation_tests.py (see docs/testing.md).
+[cosmic-ray]
+module-path = ["src/game/main.py", "src/data/loader.py"]
+excluded-modules = []
+# Seconds allowed for one mutant's test run. A mutant that exceeds it counts as killed,
+# so keep it well above the duration of the unmutated run.
+timeout = 30
+# Fast unit tests first: -x stops at the first failure.
+test-command = "python -m pytest -x -q tests/game tests/data/test_loader.py tests/functional"
+
+[cosmic-ray.distributor]
+name = "local"

@@ -31,6 +31,7 @@ Higher levels check the wiring. Do not repeat rule permutations there.
 | `make test-e2e` | The three default browser profiles |
 | `make test-e2e-iphone` | One browser profile |
 | `make serve-fake` | The game with the fake Embedding Service on port 8080 |
+| `make mutation-test` | Mutation testing of the core game rules |
 
 Install what you need first:
 
@@ -38,17 +39,52 @@ Install what you need first:
 uv sync --extra lint --extra test --extra telegram --extra game   # unit and functional
 uv sync --extra e2e && make install-e2e-browsers                  # browser
 uv sync --extra embedding --extra game --extra test               # Embedding Service
+uv sync --extra mutation                                          # mutation testing
 ```
 
 `uv sync` removes extras you do not list, so running the commands above one after another keeps only the last set. To run every level from one environment:
 
 ```bash
-uv sync --extra all --extra e2e && make install-e2e-browsers
+uv sync --extra all --extra e2e --extra mutation && make install-e2e-browsers
 ```
 
 `make test-e2e` stops at the first failing profile. Use `make -k test-e2e` to run all of them anyway.
 
 On Linux, `playwright install --with-deps` also installs the system libraries.
+
+## Mutation testing
+
+Coverage shows that a line ran. Mutation testing shows whether a test notices when that line is wrong: it makes one small change to the code (a *mutant*) and runs the tests. If they fail, the mutant is *killed*. If they pass, it *survived*.
+
+`make mutation-test` works on a temporary copy of the working tree, including uncommitted edits, so your files are never mutated. It first runs the selected unit and functional tests on unmutated code, then once per mutant. Browser tests are not used. It takes a few minutes and is not a pull request check; the [workflow](../.github/workflows/mutation.yml) runs it weekly and on manual dispatch.
+
+The targets, test command and per-mutant timeout are in [`configs/mutation.toml`](../configs/mutation.toml). Adding a module there needs no code change, but the floor must be measured again.
+
+The score is `100 * killed / (killed + survived)`. A timeout counts as killed. A run with no mutants, a missing result or a tool error is invalid.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Score at or above the floor |
+| `1` | Score below the floor |
+| `2` | Baseline failure, invalid or interrupted run |
+
+`make` reports any failure as its own exit code `2`. To see the runner's code, call `uv run --no-sync python scripts/run_mutation_tests.py`.
+
+### Reading survivors
+
+Each survivor is printed with its file, line and diff.
+
+- If the change breaks a behavior that matters, add a test for that behavior.
+- If the change cannot alter behavior (an *equivalent mutant*, such as `== 0` for `<= 0` on a value that is never negative), leave it.
+- The interactive `main()` loop in `src/game/main.py` has no tests, so its mutants survive.
+
+Do not change or annotate production code only to raise the score.
+
+### The floor
+
+The floor is `FAIL_UNDER` in [`scripts/run_mutation_tests.py`](../scripts/run_mutation_tests.py): a measured score rounded down to a whole percent. Raise it when tests improve. Lowering it needs human approval. `--fail-under` overrides it for a local run.
+
+After Ctrl-C, a test process for the current mutant can outlive the command. If that mutant loops forever, stop the process by hand.
 
 ## Test support
 

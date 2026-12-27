@@ -44,6 +44,11 @@ e2e = [
     "DS_project[test,game]",
     "pytest-playwright>=0.7.0",
 ]
+# Mutation testing (scripts/run_mutation_tests.py). Not part of "all", like e2e.
+mutation = [
+    "DS_project[test,game]",
+    "cosmic-ray>=8.3",
+]
 all = [
     "DS_project[lint,test,telegram,embedding,game]",
 ]

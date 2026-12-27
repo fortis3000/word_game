@@ -12,6 +12,7 @@ The repository targets **Python 3.13+** and uses `uv` with optional dependency g
 - `lint` — `ruff`, `pymarkdownlnt`
 - `test` — `pytest`, `pytest-asyncio`, `pytest-cov`
 - `e2e` — browser test dependencies (see the [Testing Guide](../testing.md))
+- `mutation` — mutation testing tool and the dependencies of the tests it runs (see the [Testing Guide](../testing.md#mutation-testing))
 
 Install dependencies for local development:
 

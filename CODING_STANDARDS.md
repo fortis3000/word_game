@@ -30,7 +30,14 @@ Project-specific engineering rules for `word_game` beyond what Ruff and PyMarkdo
 
 ## Testing
 
-- Mirror `src/` structure under `tests/` (`tests/game/`, `tests/data/`, `tests/shared/`, `tests/telegram_bot/`, `tests/utils/`, `tests/embedding_service/`).
+- Mirror `src/` structure under `tests/` (`tests/game/`, `tests/data/`, `tests/shared/`, `tests/telegram_bot/`, `tests/utils/`, `tests/embedding_service/`), plus repository documentation checks under `tests/docs/`.
 - Test observable behavior at public seams (`WordManager`, `WordGame`, FastAPI routes via `TestClient`, `EmbeddingClient`, `MessageManager`) rather than private helpers.
 - Mock `EmbeddingClient` and `SentenceTransformer` at service boundaries so unit tests remain deterministic, fast, and independent of local 2 GB model weights.
 - Keep aggregate test coverage at or above CI's **80%** threshold (`--fail-under=80`).
+
+## Documentation & SSOT
+
+- Write all architecture, business process, and call diagrams as fenced `mermaid` code blocks directly inside Markdown files under `docs/`; do not introduce external doc site builders or commit exported diagram images.
+- Follow the **SSOT Ownership Matrix** in [`docs/README.md`](docs/README.md): link to the canonical document instead of duplicating facts, constants, CLI flags, or configuration templates.
+- Update `docs/architecture/` (C4, BPMN, call diagrams, API/data reference) and `docs/operations/` in the same change whenever routes, service boundaries, gameplay rules, or operational workflows change, and add a new sequential ADR under `docs/adr/` for durable architectural trade-offs.
+- Ensure all Markdown changes pass `uv run --no-sync pymarkdown scan .` and `tests/docs/test_docs_integrity.py`.

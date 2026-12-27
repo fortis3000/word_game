@@ -1,0 +1,280 @@
+# Call Diagrams (Sequence Flows)
+
+This document is the Single Source of Truth (SSOT) for concrete runtime and operational call sequences across the **Word Similarity Game**. All routes, classes, and method names match `src/game/`, `src/embedding_service/`, `src/shared/`, `src/data/`, `src/telegram_bot/`, and `scripts/`. For endpoint schemas and error codes see [API, Data & Metrics Reference](api-and-data.md).
+
+## 1. Service Startup and Static Asset Cache Stamping
+
+Illustrates the FastAPI `lifespan` boot sequence for both the **Game API** (`src/game/api.py`) and the **Embedding Service** (`src/embedding_service/main.py`).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant GameUvicorn as Uvicorn (Game API)
+    participant Stamp as scripts/stamp_cache.py
+    participant GM as GameManager
+    participant Loader as src/data/loader.py
+    participant Client as EmbeddingClient
+    participant EmbUvicorn as Uvicorn (Embedding Service)
+    participant EmbSvc as EmbeddingService
+    participant EmbStore as src/data/embeddings.py
+
+    rect rgb(235, 245, 255)
+        Note over EmbUvicorn,EmbStore: Embedding Service Lifespan Startup
+        EmbUvicorn->>EmbSvc: lifespan() -> EmbeddingService()
+        EmbUvicorn->>EmbSvc: await load_model()
+        EmbSvc->>Loader: load_config(CONFIG_PATH)
+        EmbSvc->>EmbSvc: SentenceTransformer(MODEL_PATH, device="cpu", truncate_dim=768, local_files_only=True)
+        EmbUvicorn->>EmbSvc: load_precomputed_embeddings()
+        EmbSvc->>EmbStore: load_configured_embeddings(config, EMBEDDINGS_PATH, require_precomputed)
+        EmbStore-->>EmbSvc: Immutable EmbeddingStore
+        EmbSvc->>EmbSvc: Build write-protected float32 NumPy matrix + word_to_index
+        EmbUvicorn-->>EmbUvicorn: app.state.embedding_service ready
+    end
+
+    rect rgb(240, 252, 240)
+        Note over GameUvicorn,Client: Game API Lifespan Startup
+        GameUvicorn->>Stamp: stamp_cache.main()
+        Stamp->>Stamp: Compute 8-char MD5 for style.css, app.js, translations.js and update index.html
+        GameUvicorn->>GM: GameManager()
+        GM->>Loader: load_config("configs/config.yaml")
+        loop For each configured language (en, de, ru)
+            GM->>Loader: load_words(dict_path)
+            Loader-->>GM: dict[int, str]
+        end
+        GameUvicorn->>Client: EmbeddingClient(EMBEDDING_SERVICE_URL)
+        GameUvicorn->>Client: await __aenter__() (open httpx.AsyncClient)
+        GameUvicorn-->>GameUvicorn: app.state.game_manager and app.state.embedding_client ready
+    end
+```
+
+## 2. Start Game Session
+
+Illustrates starting a Solo or seeded **PvP Challenge** **Game Session** from the Web UI.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant UI as Web UI (app.js)
+    participant MW as FastAPI Middleware
+    participant API as Game API (start_game)
+    participant GM as GameManager
+    participant WM as WordManager
+    participant WG as WordGame
+
+    UI->>UI: runCountdown(3)
+    UI->>MW: POST /api/game/start?lang=en&seed=<optional>
+    MW->>API: Forward request
+    API->>GM: await create_game(lang, seed)
+    alt Language missing in self.words
+        GM->>GM: Warn and fall back to first available language
+    end
+    GM->>WM: WordManager(word_dict, target_words_count=5)
+    GM->>WM: init_game(seed=seed)
+    WM->>WM: rng = random.Random(seed), shuffle(sorted(all_ids)), deal 5 Target Words, start timer
+    GM-->>API: (session_id, word_manager)
+    API->>WG: WordGame(word_manager, embedding_client, similarity_threshold=0.6)
+    API->>GM: manager.games[session_id] = game
+    API-->>MW: 200 OK StartGameResponse (session_id, initial GameState)
+    MW->>MW: Record http_requests_total and http_request_duration_seconds
+    MW-->>UI: 200 OK JSON
+    UI->>UI: Store sessionId, updateUI(), showScreen(gameArea), startTimer()
+```
+
+## 3. Play Round and Store-First Similarity Resolution
+
+Illustrates submitting a **Guess**, metrics instrumentation, store-first resolution in the **Embedding Service**, and game-rule evaluation in `WordManager.process_guess()`.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant UI as Web UI (app.js)
+    participant MW as metrics_middleware
+    participant API as Game API (play_round)
+    participant WG as WordGame
+    participant EC as EmbeddingClient
+    participant EmbAPI as Embedding Service (/v1/get_similarity)
+    participant EmbSvc as EmbeddingService.resolve_embeddings
+    participant WM as WordManager
+
+    UI->>UI: Validate isValidInput(word)
+    UI->>MW: POST /api/game/{session_id}/play {"word": "<guess>"}
+    MW->>API: Forward request
+    alt session_id not in manager.games
+        API->>API: game_errors_total(session_not_found).inc()
+        API-->>MW: 404 HTTPException ("Game session not found")
+        MW-->>UI: 404 Not Found
+    else Session exists
+        API->>API: processed_word = word.strip().lower()
+        API->>API: game_words_submitted_total.inc() and JSON log
+        API->>WG: await play_round(processed_word)
+        WG->>WM: get_current_words()
+        WM-->>WG: target_words (up to 5 strings)
+        WG->>EC: await get_similarities(processed_word, target_words)
+        EC->>EmbAPI: POST /v1/get_similarity {text1, text2, model, encoding_format} (timeout=10s)
+        EmbAPI->>EmbSvc: await resolve_embeddings([text1, *text2])
+        EmbSvc->>EmbSvc: O(1) lookup in _word_to_index for every input string
+        alt All strings hit Pre-Calculated Embeddings store
+            EmbSvc-->>EmbAPI: Slice _precomputed_matrix[resolved_indices] (0 model.encode calls)
+        else One or more unique misses (typically unseen Guess)
+            EmbSvc->>EmbSvc: await asyncio.to_thread(model.encode, unique_misses, normalize_embeddings=True)
+            EmbSvc-->>EmbAPI: Assemble combined float32 matrix in original input order
+        end
+        EmbAPI->>EmbAPI: similarities = (embedding1 @ embedding2.T)[0].tolist()
+        EmbAPI-->>EC: 200 OK SimilarityResponse {similarity_score: [...]}
+        EC-->>WG: list[float]
+        WG->>WM: process_guess(similarities, threshold=0.6, max_remove=3)
+        alt Any score > 0.98
+            WM-->>WG: Raise ValueError ("Word is already on screen or too similar...")
+            WG-->>API: Propagate ValueError
+            API->>API: game_errors_total(invalid_move).inc()
+            API-->>MW: 400 Bad Request
+            MW-->>UI: 400 Bad Request (shake input box)
+        else Upstream / unexpected failure
+            API->>API: game_errors_total(internal_error).inc()
+            API-->>MW: 500 Internal Server Error
+            MW-->>UI: 500 Internal Server Error
+        else Valid guess evaluated
+            WM->>WM: Clear up to 3 words >= 0.6 (+2s Bonus Time/word, refill Deck) OR decrement Lives by 1
+            WM-->>WG: (removed_words, added_words, round_score)
+            WG-->>API: GameState (with game_over = is_game_over())
+            API-->>MW: 200 OK GameState
+            MW->>MW: Record http_requests_total and http_request_duration_seconds
+            MW-->>UI: 200 OK GameState
+        end
+    end
+```
+
+## 4. Session Controls (Shuffle, Pause, Resume, Stop)
+
+Illustrates non-guess session lifecycle mutations driven by the Web UI toolbar and How to Play modal.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant UI as Web UI (app.js)
+    participant API as Game API (src/game/api.py)
+    participant GM as GameManager
+    participant WG as WordGame
+    participant WM as WordManager
+
+    opt Player clicks Shuffle (cost 200 points)
+        UI->>API: POST /api/game/{session_id}/shuffle
+        API->>WG: await shuffle_words()
+        WG->>WM: shuffle_active_words()
+        alt total_score < 200
+            WM-->>API: Raise ValueError -> 400 Bad Request
+            API-->>UI: 400 Bad Request
+        else total_score >= 200
+            WM->>WM: total_score -= 200, clear current_words, draw replacements from Deck
+            WG-->>API: GameState (similarities={}, round_score=0)
+            API-->>UI: 200 OK GameState
+        end
+    end
+
+    opt Player opens and closes How to Play during active game
+        UI->>UI: stopTimer()
+        UI->>API: POST /api/game/{session_id}/pause
+        API->>WG: pause() -> WM.pause_game()
+        API-->>UI: 200 OK {"status": "paused"}
+        UI->>UI: User reads instructions and clicks Back
+        UI->>UI: startTimer()
+        UI->>API: POST /api/game/{session_id}/resume
+        API->>WG: resume() -> WM.resume_game() (accumulates total_paused_time)
+        API-->>UI: 200 OK {"status": "resumed"}
+    end
+
+    opt Player clicks Quit
+        UI->>UI: stopTimer()
+        UI->>API: POST /api/game/{session_id}/stop
+        API->>API: words_found = max(0, len(seen_words) - len(current_words))
+        API->>GM: del manager.games[session_id]
+        API-->>UI: 200 OK {"total_score", "words_found", "session_id"}
+        UI->>UI: sessionId = null, showSummaryScreen(stats)
+    end
+```
+
+## 5. Telegram Bot Interactions (Inline Queries and Deep Links)
+
+Illustrates how `src/telegram_bot/__main__.py` interacts with the Telegram Bot API via long polling to support **PvP Challenge** creation, deep-link launching, and score sharing.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant User as Telegram User
+    participant TG as Telegram Bot API
+    participant Bot as Telegram Bot (__main__.py)
+    participant WebApp as Web UI / Mini App
+
+    rect rgb(245, 240, 255)
+        Note over TG,Bot: Bot Startup (post_init)
+        Bot->>TG: set_my_commands([/start, /help])
+        Bot->>TG: run_polling(allowed_updates=ALL_TYPES)
+    end
+
+    opt Inline Query: New PvP Challenge or Share Score
+        User->>TG: Type @botname (empty) OR @botname score <value> <seed>
+        TG->>Bot: InlineQuery update
+        alt query starts with "score" and has >= 3 parts
+            Bot->>Bot: Build InlineQueryResultArticle with deep_link = https://t.me/<bot>?start=<seed>
+        else Default new PvP Challenge
+            Bot->>Bot: Generate 8-char UUID seed
+            Bot->>Bot: Build 3 cards (en, de, ru) with https://t.me/<bot>?start=<seed>_<lang>
+        end
+        Bot->>TG: answer(results, cache_time=0)
+        TG-->>User: Show inline cards to post in chat
+    end
+
+    opt Deep Link or Direct /start Command
+        User->>TG: /start OR /start <seed>_<lang> (from Challenge button)
+        TG->>Bot: CommandHandler("start") update
+        alt Deep link argument present (<seed>_<lang> or <seed>, len(seed) < 20)
+            Bot->>Bot: Append ?seed=<seed>&lang=<lang> (or ?seed=<seed>) to GAME_URL
+        else Plain /start
+            Bot->>Bot: Use base GAME_URL
+        end
+        Bot->>TG: reply_text(msg, InlineKeyboardButton(web_app=WebAppInfo(url=current_game_url)))
+        TG-->>User: Render "Play Word Game" launcher button
+        User->>WebApp: Tap launcher button (opens Mini App with query params)
+    end
+```
+
+## 6. Observability and Health Probes
+
+Illustrates Prometheus metrics scraping against the **Game API** and health probes on both services.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Prom as Prometheus (15s scrape)
+    participant Docker as Docker Healthcheck (30s)
+    participant GameAPI as Game API (:8080)
+    participant EmbAPI as Embedding Service (:8000)
+
+    rect rgb(255, 248, 235)
+        Note over Prom,GameAPI: Prometheus Metrics Scrape
+        Prom->>GameAPI: GET /metrics (Authorization: Basic prom_user:<password>)
+        GameAPI->>GameAPI: verify_metrics_auth() via secrets.compare_digest
+        alt Valid credentials
+            GameAPI-->>Prom: 200 OK text/plain (prometheus_client.generate_latest())
+        else Invalid credentials
+            GameAPI-->>Prom: 401 Unauthorized (WWW-Authenticate: Basic)
+        end
+    end
+
+    rect rgb(235, 250, 245)
+        Note over Docker,EmbAPI: Embedding Service Docker HEALTHCHECK
+        Docker->>EmbAPI: GET /health
+        EmbAPI->>EmbAPI: get_model() + await asyncio.to_thread(model.encode, ["test"])
+        alt Model loaded and responsive
+            EmbAPI-->>Docker: 200 OK {"status": "healthy", "model": "loaded", "version": "1.0.0"}
+        else Model missing or encode error
+            EmbAPI-->>Docker: 503 Service Unavailable
+        end
+    end
+
+    rect rgb(245, 245, 250)
+        Note over GameAPI: Game API Liveness Probe
+        Prom->>GameAPI: GET /api/health (external monitor / operator check)
+        GameAPI-->>Prom: 200 OK {"status": "ok"}
+    end
+```

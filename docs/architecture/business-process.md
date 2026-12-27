@@ -1,0 +1,201 @@
+# Business Process Diagrams (BPMN)
+
+This document is the Single Source of Truth (SSOT) for end-to-end business workflows in the **Word Similarity Game**. Workflows use BPMN 2.0 semantics mapped onto Mermaid `flowchart` swimlane diagrams (`subgraph` pools/lanes). For canonical terminology see [`GLOSSARY.md`](../../GLOSSARY.md); for message-level HTTP/method call sequences see [Call Diagrams](call-diagrams.md).
+
+## BPMN-to-Mermaid Notation Legend
+
+| BPMN 2.0 Concept | Mermaid Representation | Example |
+| --- | --- | --- |
+| Pool / Swimlane | `subgraph PoolName["Pool / Actor"]` | `subgraph Player["Player and Web UI"]` |
+| Start Event | Circle `(( ))` | `s(("Start: Open Game"))` |
+| End Event | Double Circle `((( )))` | `e((("End: Game Over")))` |
+| Task / Activity | Rounded Box `( )` or Rectangle `[ ]` | `t["Process Guess"]` |
+| Exclusive Gateway (XOR) | Diamond `{ }` | `g{"Matches >= 1?"}` |
+| Sequence Flow (same pool) | Solid Arrow `-->` | `a --> b` |
+| Message Flow (cross-pool) | Dashed Arrow `-.->` | `ui -.-> api` |
+
+## Process 1: Solo Gameplay Lifecycle
+
+Covers language selection, seeded **Deck** initialization, iterative **Guess** evaluation, optional actions (**Shuffle**, **How to Play** pause/resume, manual Quit), and Game Over termination gates.
+
+```mermaid
+flowchart TD
+    subgraph UI["Pool: Player and Web UI (src/game/static/js/app.js)"]
+        U_START(("Start: Open Web UI"))
+        U_LANG["Select Language (en, de, ru) and Click Start"]
+        U_COUNT["Run 3-Second Countdown Overlay"]
+        U_PLAY["Display 5 Target Words, 5 Lives, 120s Timer"]
+        U_ACTION{"Player Action?"}
+        U_INPUT["Type Guess and Check isValidInput()"]
+        U_VALID{"Valid Input?\n(>2 letters and >=2 unique)"}
+        U_ERR["Shake Input Box (Client/400 Error)"]
+        U_SHUF_CHK{"Score >= 200?"}
+        U_HELP["Open How to Play Screen (Pause UI Timer)"]
+        U_HELP_CLOSE["Close How to Play (Resume UI Timer)"]
+        U_QUIT["Click Quit Button"]
+        U_UPDATE["Update Board, Score, Lives, Timer"]
+        U_OVER{"game_over == true?"}
+        U_GAMEOVER((("End: Game Over Screen")))
+        U_SUMMARY((("End: Summary Screen\n(Total Score and Words Found)")))
+    end
+
+    subgraph API["Pool: Game API (src/game/api.py and main.py)"]
+        A_START["POST /api/game/start\nInit Seeded Deck (5 Target Words, 5 Lives, 120s)"]
+        A_PLAY["POST /api/game/{session_id}/play\nTrim and Lowercase Guess"]
+        A_TIME{"time_remaining > 0?"}
+        A_SCORE_GATE{"Any Score > 0.98?"}
+        A_REJECT["Raise ValueError -> HTTP 400\n(Too Similar / On Screen)"]
+        A_MATCH_GATE{"Matches >= 0.6?\n(Clear up to 3 Words)"}
+        A_CLEAR["Add round_score += int(score * 100)\nAdd +2s Bonus Time per Cleared Word\nRefill Target Words from Deck"]
+        A_MISS["Decrement Lives by 1"]
+        A_END_GATE["Evaluate is_game_over()\nlives <= 0 OR time <= 0\nOR (deck empty AND board empty)"]
+        A_SHUF["POST /api/game/{session_id}/shuffle\nDeduct 200 pts, Discard Board, Refill Deck"]
+        A_PAUSE["POST /api/game/{session_id}/pause"]
+        A_RESUME["POST /api/game/{session_id}/resume"]
+        A_STOP["POST /api/game/{session_id}/stop\nCompute Summary and Delete Session"]
+    end
+
+    subgraph EMB["Pool: Embedding Service (src/embedding_service/main.py)"]
+        E_SIM["POST /v1/get_similarity\nResolve Pre-Calculated Store First\nEncode Unique Misses -> Cosine Dot Product"]
+    end
+
+    U_START --> U_LANG --> U_COUNT
+    U_COUNT -.->|"POST /api/game/start"| A_START
+    A_START -.->|"StartGameResponse"| U_PLAY
+    U_PLAY --> U_ACTION
+
+    U_ACTION -->|"Submit Guess"| U_INPUT --> U_VALID
+    U_VALID -->|"No"| U_ERR --> U_ACTION
+    U_VALID -->|"Yes"| A_PLAY
+
+    A_PLAY -.->|"POST /v1/get_similarity"| E_SIM
+    E_SIM -.->|"similarity_score[]"| A_TIME
+    A_TIME -->|"No (Expired)"| A_END_GATE
+    A_TIME -->|"Yes"| A_SCORE_GATE
+    A_SCORE_GATE -->|"Yes"| A_REJECT
+    A_REJECT -.->|"HTTP 400"| U_ERR
+    A_SCORE_GATE -->|"No"| A_MATCH_GATE
+    A_MATCH_GATE -->|"Yes (1..3 words)"| A_CLEAR --> A_END_GATE
+    A_MATCH_GATE -->|"No (0 words)"| A_MISS --> A_END_GATE
+    A_END_GATE -.->|"GameState"| U_UPDATE
+    U_UPDATE --> U_OVER
+    U_OVER -->|"No"| U_ACTION
+    U_OVER -->|"Yes"| U_GAMEOVER
+
+    U_ACTION -->|"Shuffle"| U_SHUF_CHK
+    U_SHUF_CHK -->|"No (Disabled)"| U_ACTION
+    U_SHUF_CHK -->|"Yes"| A_SHUF
+    A_SHUF -.->|"GameState"| U_UPDATE
+
+    U_ACTION -->|"How to Play"| U_HELP
+    U_HELP -.->|"POST /pause"| A_PAUSE
+    U_HELP --> U_HELP_CLOSE
+    U_HELP_CLOSE -.->|"POST /resume"| A_RESUME
+    U_HELP_CLOSE --> U_ACTION
+
+    U_ACTION -->|"Quit"| U_QUIT
+    U_QUIT -.->|"POST /stop"| A_STOP
+    A_STOP -.->|"Summary JSON"| U_SUMMARY
+```
+
+## Process 2: PvP Challenge and Score Sharing
+
+Covers generating a seeded **PvP Challenge** via Telegram inline queries, joining via deep link into an identical **Deck** draw, and sharing the final score back into Telegram chats.
+
+```mermaid
+flowchart TD
+    subgraph Challenger["Pool: Challenger (Telegram Client)"]
+        C_START(("Start: Type @botname in Chat"))
+        C_PICK["Select Language Card (en, de, or ru)"]
+        C_SEND["Send PvP Challenge Message with Accept Button"]
+    end
+
+    subgraph Bot["Pool: Telegram Bot (src/telegram_bot/__main__.py)"]
+        B_INLINE["Handle InlineQueryHandler\nGenerate 8-Char UUID Seed\nBuild en, de, ru Deep Links\nhttps://t.me/<bot>?start=<seed>_<lang>"]
+        B_START["Handle /start <seed>_<lang>\nBuild WebAppInfo URL\nGAME_URL?seed=<seed>&lang=<lang>"]
+        B_SCORE_INLINE["Handle InlineQuery 'score <score> <seed>'\nBuild Scorecard with Deep Link\nhttps://t.me/<bot>?start=<seed>"]
+    end
+
+    subgraph Opponent["Pool: Opponent (Telegram Client and Web App)"]
+        O_CLICK["Tap Accept Challenge Deep Link"]
+        O_LAUNCH["Tap Play Word Game WebApp Button"]
+        O_AUTO["DOMContentLoaded Detects ?lang= in URL\nAuto-Selects Language and Triggers Countdown"]
+        O_PLAY["Play Seeded Game Session\n(POST /api/game/start?lang=<lang>&seed=<seed>)"]
+        O_DONE["Reach Game Over or Summary Screen"]
+        O_SHARE_BTN["Click Share Score Button"]
+        O_ENV{"Native Telegram WebApp?\n(initData present, not web/weba/webk,\nswitchInlineQuery supported)"}
+        O_SWITCH["Call Telegram.WebApp.switchInlineQuery\n('score <score> <seed>')"]
+        O_TOAST["Show Warning Toast\n(Available only in Telegram)"]
+        O_END_WEB((("End: Local Share Blocked")))
+        O_END_TG((("End: Scorecard Shared in Chat")))
+    end
+
+    subgraph GameAPI["Pool: Game API (src/game/api.py and main.py)"]
+        G_SEED["WordManager.init_game(seed)\nrandom.Random(seed).shuffle(sorted(all_ids))\nDeals Identical Target Words and Refills"]
+    end
+
+    C_START -.->|"Inline Query"| B_INLINE
+    B_INLINE -.->|"3 Language Challenge Cards"| C_PICK --> C_SEND
+    C_SEND -.->|"Chat Message"| O_CLICK
+    O_CLICK -.->|"/start <seed>_<lang>"| B_START
+    B_START -.->|"WebApp Launcher Button"| O_LAUNCH --> O_AUTO
+    O_AUTO -.->|"POST /api/game/start?lang=&seed="| G_SEED
+    G_SEED -.->|"Identical Seeded Deck"| O_PLAY --> O_DONE --> O_SHARE_BTN --> O_ENV
+    O_ENV -->|"No (Browser or Telegram Web)"| O_TOAST --> O_END_WEB
+    O_ENV -->|"Yes (Native Telegram)"| O_SWITCH
+    O_SWITCH -.->|"Inline Query 'score <score> <seed>'"| B_SCORE_INLINE
+    B_SCORE_INLINE -.->|"Scorecard Result"| O_END_TG
+```
+
+## Process 3: Offline Dictionary and Pre-Calculated Embeddings Lifecycle
+
+Covers updating language **Dictionaries**, generating paired **Pre-Calculated Embeddings** (`<lang>.meta.json` and `<lang>.f32`), and **Embedding Service** startup validation and fallback gateways.
+
+```mermaid
+flowchart TD
+    subgraph Ops["Pool: Operator and Offline Pipeline"]
+        P_START(("Start: Dictionary Update or Release"))
+        P_CSV["Update or Extract Dictionary CSV\n(scripts/extract_top2000.py or data/dicts/*.csv)"]
+        P_CLI["Run scripts/precompute_embeddings.py\n(or make precompute-embeddings)"]
+        P_HASH["Compute Source CSV dict_sha256\nCheck Existing Artifact Metadata"]
+        P_FRESH{"Up to Date AND\nNOT --force?"}
+        P_SKIP["Skip Language (Log 'skipped')"]
+        P_ENCODE["Deduplicate Exact Words\nLazy-Load SentenceTransformer (CPU float32)\nEncode in Batches (--batch-size 64)"]
+        P_SAVE["Atomically Save Paired Artifacts\nWrite Temp + fsync + Path.replace()\n<lang>.f32 and <lang>.meta.json"]
+        P_DONE["Precomputation Complete"]
+    end
+
+    subgraph EmbStart["Pool: Embedding Service Startup (src/embedding_service/main.py)"]
+        S_BOOT["Lifespan Startup:\nload_model() -> load_configured_embeddings()"]
+        S_LOOP["For Each Configured Language in configs/config.yaml"]
+        S_EXISTS{"Both .meta.json and\n.f32 Exist?"}
+        S_VALID{"Valid JSON, Schema, Model,\nDim, Byte Length, Unit Norms?"}
+        S_CORRUPT((("End: Fail-Fast RuntimeError\n(Corrupt or Mismatched Artifact)")))
+        S_SHA{"dict_sha256 Matches\nSource CSV?"}
+        S_REQ_MISS{"REQUIRE_PRECOMPUTED_EMBEDDINGS\n== true?"}
+        S_REQ_STALE{"REQUIRE_PRECOMPUTED_EMBEDDINGS\n== true?"}
+        S_FAIL_REQ((("End: Fail-Fast RuntimeError\n(Missing or Stale Under Strict Mode)")))
+        S_WARN_MISS["Log Structured JSON Warning\nSkip Language (Live Model Fallback)"]
+        S_WARN_STALE["Log Structured JSON Warning\nKeep Valid Vectors + Fallback for Unseen Words"]
+        S_LOAD["Merge into Immutable EmbeddingStore\nBuild Write-Protected float32 NumPy Matrix"]
+        S_READY((("End: Service Ready (Serving Requests)")))
+    end
+
+    P_START --> P_CSV --> P_CLI --> P_HASH --> P_FRESH
+    P_FRESH -->|"Yes"| P_SKIP --> P_DONE
+    P_FRESH -->|"No"| P_ENCODE --> P_SAVE --> P_DONE
+
+    P_DONE -.->|"Artifacts Mounted at EMBEDDINGS_PATH"| S_BOOT
+    S_BOOT --> S_LOOP --> S_EXISTS
+    S_EXISTS -->|"Neither File Exists"| S_REQ_MISS
+    S_REQ_MISS -->|"Yes"| S_FAIL_REQ
+    S_REQ_MISS -->|"No"| S_WARN_MISS --> S_LOAD
+    S_EXISTS -->|"One or Both Exist"| S_VALID
+    S_VALID -->|"No (Incomplete/Corrupt/Mismatch)"| S_CORRUPT
+    S_VALID -->|"Yes"| S_SHA
+    S_SHA -->|"Match"| S_LOAD
+    S_SHA -->|"Mismatch (Stale)"| S_REQ_STALE
+    S_REQ_STALE -->|"Yes"| S_FAIL_REQ
+    S_REQ_STALE -->|"No"| S_WARN_STALE --> S_LOAD
+    S_LOAD --> S_READY
+```

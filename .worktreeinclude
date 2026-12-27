@@ -1,0 +1,4 @@
+# Non-secret untracked files allowlisted for APFS CoW Workspace creation.
+# Never add `.env`, `.hf_token`, wildcard secret globs, or the 2.3 GB `models/` directory here.
+.env.example
+data/dicts

@@ -353,6 +353,89 @@ def test_word_manager_ignores_guesses_after_time_is_up(sample_words, clock):
     assert manager.is_game_over()
 
 
+def test_word_manager_clears_a_word_scoring_exactly_the_threshold(sample_words):
+    manager = manager_holding_first_five(sample_words, deck=[5])
+
+    removed, _, round_score = manager.process_guess([0.6, 0.1, 0.1, 0.1, 0.1], threshold=0.6)
+
+    assert removed == ["apple"]
+    assert round_score == 60
+    assert manager.lives == 5
+
+
+def test_word_manager_total_score_and_bonus_time_add_up_over_guesses(sample_words, clock):
+    manager = manager_holding_first_five(sample_words, deck=[])
+
+    # Scores pair with whichever words are still held, so only the first slot matches.
+    manager.process_guess([0.9, 0.1, 0.1, 0.1, 0.1], threshold=0.6)
+    manager.process_guess([0.8, 0.1, 0.1, 0.1], threshold=0.6)
+
+    assert manager.total_score == 170
+    assert manager.get_time_remaining() == 124
+
+
+def test_word_manager_paused_time_adds_up_over_several_pauses(sample_words, clock):
+    manager = manager_holding_first_five(sample_words, deck=[])
+    for paused_for in (30, 40):
+        clock.advance(10)
+        manager.pause_game()
+        clock.advance(paused_for)
+        manager.resume_game()
+
+    assert manager.get_time_remaining() == 100
+
+
+def test_word_manager_resume_without_a_pause_has_no_effect(sample_words, clock):
+    manager = manager_holding_first_five(sample_words, deck=[])
+    clock.advance(10)
+    manager.resume_game()
+    assert manager.get_time_remaining() == 110
+
+    manager.pause_game()
+    clock.advance(30)
+    manager.resume_game()
+    clock.advance(5)
+    manager.resume_game()
+
+    assert manager.get_time_remaining() == 105
+
+
+def test_word_manager_deals_five_target_words_by_default(sample_words):
+    manager = WordManager(sample_words)
+    manager.init_game(seed=42)
+
+    assert len(manager.get_current_words()) == 5
+
+
+def test_word_manager_truncates_score_points(sample_words):
+    manager = manager_holding_first_five(sample_words, deck=[])
+
+    _, _, round_score = manager.process_guess([0.755, 0.1, 0.1, 0.1, 0.1], threshold=0.6)
+
+    assert round_score == 75
+
+
+def test_word_manager_accepts_a_guess_with_less_than_a_second_left(sample_words, clock):
+    manager = manager_holding_first_five(sample_words, deck=[])
+    clock.advance(119.5)
+
+    assert not manager.is_game_over()
+    removed, _, _ = manager.process_guess([0.9, 0.1, 0.1, 0.1, 0.1], threshold=0.6)
+
+    assert removed == ["apple"]
+
+
+@pytest.mark.asyncio
+async def test_word_game_shuffle_reports_no_round_score(sample_words):
+    manager = manager_holding_first_five(sample_words, deck=[5, 6, 7, 8, 9])
+    manager.total_score = 200
+    game = WordGame(manager, AsyncMock(spec=EmbeddingClient))
+
+    state = await game.shuffle_words()
+
+    assert state.round_score == 0
+
+
 # --- Tests for WordGame class ---
 @pytest.fixture
 def mock_embedding_client():

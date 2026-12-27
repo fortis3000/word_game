@@ -1,4 +1,4 @@
-.PHONY: precommit test test-embedding test-e2e install-e2e-browsers serve-fake clean precompute-embeddings
+.PHONY: precommit test test-embedding test-e2e install-e2e-browsers serve-fake clean precompute-embeddings mutation-test
 
 # Local precommit
 precommit:
@@ -16,6 +16,10 @@ test:
 # Embedding Service tests (needs the embedding extra)
 test-embedding:
 	uv run --no-sync python -m pytest -v tests/embedding_service
+
+# Mutation testing of the core game rules (needs the mutation extra)
+mutation-test:
+	uv run --no-sync python scripts/run_mutation_tests.py
 
 # Browser profiles: the only place that maps a profile to pytest-playwright options
 # desktop-firefox is deferred (docs/testing.md); run it with make test-e2e-desktop-firefox

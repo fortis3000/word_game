@@ -39,6 +39,11 @@ game = [
     "httpx>=0.27.0",
     "prometheus-client>=0.21.0",
 ]
+# Browser tests (e2e/). Deliberately not part of "all", so ci.yml does not install it.
+e2e = [
+    "DS_project[test,game]",
+    "pytest-playwright>=0.7.0",
+]
 all = [
     "DS_project[lint,test,telegram,embedding,game]",
 ]
@@ -54,11 +59,21 @@ case-sensitive = true
 packages = ["src"]
 include = ["/src"]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
 [tool.coverage.run]
-omit = ["/tmp/*"]
+source = ["src", "scripts"]
+omit = [
+    "src/embedding_service/main.py",  # covered by its own job (tests/embedding_service)
+    "scripts/extract_top2000.py",  # one-off data script
+]
 
 [tool.coverage.report]
 ignore_errors = true
+# Some packages under src/ have no __init__.py; measure them all the same.
+include_namespace_packages = true
 
 [tool.pymarkdown.extensions.front-matter]
 enabled = true

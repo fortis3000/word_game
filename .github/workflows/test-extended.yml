@@ -1,0 +1,73 @@
+name: Extended tests
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.13"
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [desktop-chromium, desktop-firefox, android, iphone]
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v4
+
+      - name: Installing Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install uv
+        uses: yezz123/setup-uv@v4
+        with:
+          uv-venv: ".venv"
+
+      - name: Install dependencies
+        run: uv sync --extra e2e
+
+      - name: Install browsers
+        run: uv run --no-sync playwright install --with-deps chromium firefox webkit
+
+      - name: Run browser tests
+        run: make test-e2e-${{ matrix.profile }}
+
+      - name: Upload traces and screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.profile }}
+          path: test-results/
+
+  embedding-service:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v4
+
+      - name: Installing Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install uv
+        uses: yezz123/setup-uv@v4
+        with:
+          uv-venv: ".venv"
+
+      - name: Install dependencies
+        run: uv sync --extra embedding --extra game --extra test
+
+      - name: Run Embedding Service tests
+        run: make test-embedding

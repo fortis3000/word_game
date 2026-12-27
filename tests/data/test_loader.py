@@ -32,3 +32,10 @@ def test_load_words_success(tmp_path):
 def test_load_words_not_found():
     with pytest.raises(FileNotFoundError):
         load_words("non_existent_words.csv")
+
+
+def test_load_words_header_only(tmp_path):
+    csv_file = tmp_path / "empty_words.csv"
+    csv_file.write_text("id,word")
+
+    assert load_words(csv_file) == {}

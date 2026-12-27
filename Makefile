@@ -1,4 +1,4 @@
-.PHONY: precommit test clean precompute-embeddings
+.PHONY: precommit test test-embedding test-e2e install-e2e-browsers serve-fake clean precompute-embeddings
 
 # Local precommit
 precommit:
@@ -8,10 +8,35 @@ precommit:
 precompute-embeddings:
 	uv run --extra embedding python scripts/precompute_embeddings.py
 
-# Run tests
+# Unit and functional tests with coverage, the same checks as ci.yml
 test:
-	uv run python -m coverage run -m pytest -v tests/
-	uv run python -m coverage report
+	uv run --no-sync python -m coverage run -m pytest -v tests --ignore=tests/embedding_service
+	uv run --no-sync python -m coverage report -m --fail-under=80
+
+# Embedding Service tests (needs the embedding extra)
+test-embedding:
+	uv run --no-sync python -m pytest -v tests/embedding_service
+
+# Browser profiles: the only place that maps a profile to pytest-playwright options
+E2E_PROFILES = desktop-chromium desktop-firefox android iphone
+E2E_ARGS_desktop-chromium = --browser chromium
+E2E_ARGS_desktop-firefox = --browser firefox
+E2E_ARGS_android = --browser chromium --device "Pixel 7"
+E2E_ARGS_iphone = --browser webkit --device "iPhone 15"
+
+install-e2e-browsers:
+	uv run --no-sync playwright install chromium firefox webkit
+
+# All browser profiles; one profile: make test-e2e-iphone
+test-e2e: $(addprefix test-e2e-,$(E2E_PROFILES))
+
+test-e2e-%:
+	uv run --no-sync python -m pytest -v e2e $(E2E_ARGS_$*) \
+		--tracing retain-on-failure --screenshot only-on-failure --output test-results/$*
+
+# Game with the fake Embedding Service on 0.0.0.0:8080, for a phone on the same network
+serve-fake:
+	uv run --no-sync python -m e2e.serve
 
 # Clean cache and build artifacts
 clean:

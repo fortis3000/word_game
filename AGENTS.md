@@ -10,6 +10,7 @@ Three decoupled services plus shared utilities and a vanilla Web UI:
 - **Embedding Service** (`src/embedding_service/`): FastAPI microservice (`main.py`, `models.py`) serving `/v1/embeddings`, `/v1/get_similarity`, and `/health` using a local `SentenceTransformer` model.
 - **Telegram Bot** (`src/telegram_bot/`): Launcher and inline PvP challenge/score bot (`__main__.py`, `message_manager.py`, `locales/`).
 - **Data, Shared & Utils**: Dictionary/config loading (`src/data/loader.py`, `configs/config.yaml`), pre-calculated embedding storage and offline generation (`src/data/embeddings.py`, `scripts/precompute_embeddings.py`), async HTTP client (`src/shared/embedding_client.py`), and structured JSON logging (`src/utils/logger.py`).
+- **Tests** (`tests/`, `e2e/`): unit and functional tests in `tests/`, browser tests in `e2e/`. The levels and the device checklist are described in `docs/testing.md`.
 
 ## Domain Language & Standards
 
@@ -32,4 +33,6 @@ uv run --no-sync python -m coverage report -m --fail-under=80
 - Notice `python -m pytest` is required so the repository root is on `sys.path` (`from src...` imports).
 - `tests/embedding_service/` requires the heavy `embedding` extra (PyTorch / `sentence-transformers`) and is excluded from the fast CI test check unless explicitly working on `src/embedding_service/`.
 - Every Markdown file (including specs under `docs/specs/`) must pass `uv run --no-sync pymarkdown scan .` (`MD013` line-length is disabled in `pyproject.toml`).
+- Run `make test-e2e` when changing `src/game/` or `e2e/` (needs the `e2e` extra and Playwright browsers).
+- Run `make test-embedding` when changing `src/embedding_service/` or `src/data/embeddings.py` (needs the `embedding` extra).
 - Never weaken checks, lower the 80% coverage floor, or bypass existing tests to make a run pass; escalate spec defects instead.

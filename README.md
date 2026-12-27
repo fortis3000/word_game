@@ -37,3 +37,9 @@ uv run --extra embedding python scripts/precompute_embeddings.py --model-path mo
 ```
 
 This writes paired `<lang>.meta.json` and `<lang>.f32` artifacts to `data/processed/embeddings/` (or run `make precompute-embeddings`). At runtime, configure `EMBEDDINGS_PATH` to override the artifact directory and set `REQUIRE_PRECOMPUTED_EMBEDDINGS=true` to fail startup if configured language artifacts are missing or stale.
+
+---
+
+## Testing
+
+Run `make test` for the unit and functional tests. The test levels, browser tests and the device checklist are described in [docs/testing.md](docs/testing.md).

@@ -13,3 +13,21 @@ embeddings:
   dimension: 768
   dtype: "float32"
   normalize: true
+
+# Offline model comparison (make evaluate-embeddings). The baseline is the "embeddings" model above.
+embedding_evaluation:
+  datasets:
+    en: "benchmarks/embedding_quality/en.csv"
+    de: "benchmarks/embedding_quality/de.csv"
+    ru: "benchmarks/embedding_quality/ru.csv"
+  output_dir: "reports/embedding_evaluation"
+  seed: 56
+  bootstrap_samples: 1000
+  latency_samples: 50
+  # Optional limits for macro KPIs: min_ordering_score, min_board_hit_rate, min_clear_rate,
+  # max_false_clear_rate. Set them after the first baseline report.
+  kpi_floors: {}
+  candidates: []
+  # - model_name: "org/model"
+  #   model_path: "models/model-dir"
+  #   dimension: 768

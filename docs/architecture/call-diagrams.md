@@ -1,6 +1,6 @@
 # Call Diagrams (Sequence Flows)
 
-This document is the Single Source of Truth (SSOT) for concrete runtime and operational call sequences across the **Word Similarity Game**. All routes, classes, and method names match `src/game/`, `src/embedding_service/`, `src/shared/`, `src/data/`, `src/telegram_bot/`, and `scripts/`. For endpoint schemas and error codes see [API, Data & Metrics Reference](api-and-data.md).
+This document is the Single Source of Truth (SSOT) for concrete runtime and operational call sequences across the **Word Similarity Game**. All routes, classes, and method names match `src/game/`, `src/embedding_service/`, `src/evaluation/`, `src/shared/`, `src/data/`, `src/telegram_bot/`, and `scripts/`. For endpoint schemas and error codes see [API, Data & Metrics Reference](api-and-data.md).
 
 ## 1. Service Startup and Static Asset Cache Stamping
 
@@ -276,5 +276,52 @@ sequenceDiagram
         Note over GameAPI: Game API Liveness Probe
         Prom->>GameAPI: GET /api/health (external monitor / operator check)
         GameAPI-->>Prom: 200 OK {"status": "ok"}
+    end
+```
+
+## 7. Offline Embedding Model Evaluation
+
+Illustrates one run of `scripts/evaluate_embeddings.py`. The first evaluated model is always the baseline from the `embeddings` config section.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Op as Operator
+    participant CLI as evaluate_embeddings.py
+    participant Data as dataset.py
+    participant Enc as build_sentence_transformer_encoder
+    participant KPI as kpis.py
+    participant Cmp as compare.py
+    participant Rep as report.py
+
+    Op->>CLI: make evaluate-embeddings
+    CLI->>CLI: load_config(), parse_settings(), select_models()
+    loop For each configured language
+        CLI->>Data: load_dataset(path, language)
+        Data-->>CLI: Validated rows and SHA-256
+        CLI->>CLI: Warn about targets missing from the Dictionary
+        CLI->>Data: build_boards(dataset, seed)
+        Data-->>CLI: 4 other Target Words per close and related row
+    end
+    loop For the baseline, then each candidate
+        CLI->>Enc: (model_path, dimension)
+        Enc-->>CLI: encode function (CPU, local_files_only=True)
+        CLI->>CLI: Encode unique texts in batches, check every vector
+        CLI->>CLI: Warm up, then time single guesses
+        CLI->>KPI: compute_kpis(), macro_kpis(), suggest_threshold(), lost_comparisons()
+        KPI-->>CLI: Per-language and macro results
+        CLI->>Cmp: check_floors(macro, kpi_floors)
+        CLI->>CLI: Release the model
+    end
+    loop For each candidate
+        CLI->>Cmp: compare_models(baseline, candidate, seed, samples)
+        Cmp-->>CLI: Differences with 95% intervals and a verdict
+    end
+    alt Invalid input or model failure at any step above
+        CLI-->>Op: Exit code 2, no report
+    else Completed
+        CLI->>Rep: write_report(report, output_dir)
+        Rep-->>CLI: JSON and Markdown paths
+        CLI-->>Op: Exit code 0, or 1 with --fail-on-regression after a regression or missed floor
     end
 ```

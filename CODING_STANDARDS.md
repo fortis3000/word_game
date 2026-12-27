@@ -26,13 +26,14 @@ Project-specific engineering rules for `word_game` beyond what Ruff and PyMarkdo
 ## Configuration & Secrets
 
 - Load dictionary paths from `configs/config.yaml` and runtime settings/secrets from environment variables (`EMBEDDING_SERVICE_URL`, `MODEL_PATH`, `EMBEDDINGS_PATH`, `REQUIRE_PRECOMPUTED_EMBEDDINGS`, `GAME_URL`, `TELEGRAM_BOT_TOKEN`, `PROMETHEUS_USER`, `PROMETHEUS_PASSWORD`).
+- Do not change the configured embedding model without an evaluation report from `make evaluate-embeddings` that compares the new model with the current one.
 - Never hardcode secrets, tokens, or machine-local absolute paths that break inside Docker containers or isolated Workspaces.
 
 ## Testing
 
 `docs/testing.md` is the guide; these are the binding rules.
 
-- Four levels, each with one home: **unit** (`tests/<component>/`, mirroring `src/` and `scripts/`, plus repository documentation checks under `tests/docs/`), **functional** (`tests/functional/`, HTTP journeys through the assembled **Game API**), **browser** (`e2e/`, player journeys in the Web UI), and **device** (the checklist in `docs/testing.md`).
+- Four levels, each with one home: **unit** (`tests/<component>/`, mirroring `src/` and `scripts/`, with `tests/evaluation/` covering both `src/evaluation/` and `scripts/evaluate_embeddings.py`, plus repository documentation checks under `tests/docs/`), **functional** (`tests/functional/`, HTTP journeys through the assembled **Game API**), **browser** (`e2e/`, player journeys in the Web UI), and **device** (the checklist in `docs/testing.md`).
 - Test a behavior at the lowest level that can prove it. Higher levels cover the wiring and do not repeat rule permutations.
 - Test observable behavior at public seams (`WordManager`, `WordGame`, FastAPI routes via `TestClient`, `EmbeddingClient`, `MessageManager`) rather than private helpers.
 - Functional and browser tests replace only the **Embedding Service**, with the single fake in `tests/support/fake_embedding.py`. Unit tests mock `EmbeddingClient` and `SentenceTransformer` at service boundaries, so no test needs model weights, `data/`, secrets, or internet access.

@@ -1,8 +1,12 @@
-.PHONY: precommit
+.PHONY: precommit test clean precompute-embeddings
 
 # Local precommit
 precommit:
 	bash ./precommit.sh
+
+# Precompute dictionary embeddings offline
+precompute-embeddings:
+	uv run --extra embedding python scripts/precompute_embeddings.py
 
 # Run tests
 test:

@@ -48,6 +48,10 @@ _Avoid_: Reroll, skip, reset
 A per-language CSV word list (`en`, `de`, `ru`) configured in `configs/config.yaml` under `data/dicts/` and loaded into `{id: word}` mappings.
 _Avoid_: Corpus, lexicon, vocab file
 
+**Pre-Calculated Embeddings**:
+Offline-generated unit-length `float32` vectors for configured **Dictionary** words stored as paired `<lang>.meta.json` and `<lang>.f32` files under `data/processed/embeddings/` and loaded into memory by the **Embedding Service** to avoid per-request inference for known words.
+_Avoid_: Embedding cache, vector dump, static index
+
 **Embedding Service**:
 The standalone FastAPI microservice (`src/embedding_service/`) hosting the local sentence-transformer model and exposing `/v1/embeddings`, `/v1/get_similarity`, and `/health`.
 _Avoid_: Model server, AI backend

@@ -52,7 +52,7 @@ The repository does not currently contain `docs/architecture/c4.md`, `docs/archi
 
 ## Key Trade-Offs & Decisions
 
-1. **Embedding Service Ownership (Option A, Recommended) vs. Game API Ownership (Option B)**:
+1. **Embedding Service Ownership (Option A) vs. Game API Ownership (Option B)**:
    - *Choice*: Keep pre-calculated embeddings and **Similarity Score** computation inside **Embedding Service** (`src/embedding_service/`).
    - *Rationale*: Preserves the existing **GLOSSARY.md** boundary (**Embedding Service** owns embeddings, model identity, and cosine similarity), allows direct startup validation of artifact `model_name` and `embedding_dim` against the loaded `SentenceTransformer`, eliminates cross-service vector-space drift risk, avoids adding `numpy` or vector math to `Game API`, and leaves `EmbeddingClient`, `WordGame`, and all existing game/client tests intact.
    - *Trade-off*: When a user's **Guess** happens to be a **Dictionary** word, the request still makes one local HTTP call (`~1-5 ms` over Docker bridge) instead of `~0.1 ms` in-process, which is negligible compared to the `~50-200 ms` CPU model inference eliminated for the 5 **Target Words** (and the **Guess** itself incurs 0 model inference inside **Embedding Service**).

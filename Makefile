@@ -18,7 +18,8 @@ test-embedding:
 	uv run --no-sync python -m pytest -v tests/embedding_service
 
 # Browser profiles: the only place that maps a profile to pytest-playwright options
-E2E_PROFILES = desktop-chromium desktop-firefox android iphone
+# desktop-firefox is deferred (docs/testing.md); run it with make test-e2e-desktop-firefox
+E2E_PROFILES = desktop-chromium android iphone
 E2E_ARGS_desktop-chromium = --browser chromium
 E2E_ARGS_desktop-firefox = --browser firefox
 E2E_ARGS_android = --browser chromium --device "Pixel 7"

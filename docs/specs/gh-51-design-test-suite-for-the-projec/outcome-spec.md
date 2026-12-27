@@ -172,3 +172,7 @@ After merging, a repository admin decides whether to make the new workflow jobs 
 - Two behaviors look unintended and are candidates for separate issues. This work does not fix them, and the tests do not lock them in:
   - When the timer reaches `0:00`, the Web UI stays on the game screen until the next **Guess**.
   - Shared score links carry the **Seed** without a language, so the recipient has to choose one, and a different choice gives different words.
+
+## Amendments
+
+- 2026-12-27, from human feedback during `execute`: the `desktop-firefox` profile is deferred. Invariant 6 and `make test-e2e` require `desktop-chromium`, `android`, and `iphone`. The Firefox profile stays runnable by name, is left out of CI, and is tracked in [the follow-up ticket](follow-up-firefox.md).

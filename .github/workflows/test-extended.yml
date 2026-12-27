@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [desktop-chromium, desktop-firefox, android, iphone]
+        profile: [desktop-chromium, android, iphone]
     steps:
       - name: Checkout the repository
         uses: actions/checkout@v4
@@ -38,7 +38,7 @@ jobs:
         run: uv sync --extra e2e
 
       - name: Install browsers
-        run: uv run --no-sync playwright install --with-deps chromium firefox webkit
+        run: uv run --no-sync playwright install --with-deps chromium webkit
 
       - name: Run browser tests
         run: make test-e2e-${{ matrix.profile }}

@@ -24,6 +24,14 @@ def test_shuffle_needs_200_points(manager):
     assert set(manager.get_current_words()) == before
 
 
+def test_shuffle_is_allowed_with_exactly_200_points(manager):
+    manager.total_score = 200
+
+    manager.shuffle_active_words()
+
+    assert manager.total_score == 0
+
+
 def test_shuffle_costs_200_and_replaces_all_target_words(manager):
     manager.total_score = 300
     before = set(manager.get_current_words())

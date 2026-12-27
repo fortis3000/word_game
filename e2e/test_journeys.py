@@ -1,8 +1,10 @@
 """Player journeys through a Game Session."""
 
+import pytest
 from playwright.sync_api import expect
 
 from src.game.main import WordManager
+from tests.support import fake_embedding
 
 
 def seconds(clock_text: str) -> int:
@@ -100,7 +102,26 @@ def test_guess_after_time_expired_shows_game_over(open_game, monkeypatch):
     expect(game.page.locator("#final-score")).to_have_text("0")
 
 
-def test_shuffle_is_enabled_only_from_200_points(open_game):
+@pytest.mark.parametrize(
+    ("match_scores", "total", "enabled"),
+    [((0.66, 0.66, 0.67), 199, False), ((0.66, 0.67, 0.67), 200, True)],
+)
+def test_shuffle_is_enabled_only_from_200_points(
+    open_game, monkeypatch, match_scores, total, enabled
+):
+    game = open_game()
+    game.start()
+
+    for match_score in match_scores:
+        # The fake runs in this process, so the test can pick each Similarity Score.
+        monkeypatch.setattr(fake_embedding, "MATCH_SCORE", match_score)
+        game.guess("matchone")
+
+    expect(game.score).to_have_text(str(total))
+    expect(game.shuffle_button).to_be_enabled(enabled=enabled)
+
+
+def test_shuffle_costs_200_points_and_replaces_the_target_words(open_game):
     game = open_game()
     game.start()
     expect(game.shuffle_button).to_be_disabled()

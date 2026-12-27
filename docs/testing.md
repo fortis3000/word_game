@@ -28,7 +28,7 @@ Higher levels check the wiring. Do not repeat rule permutations there.
 | --- | --- |
 | `make test` | Unit and functional tests with coverage |
 | `make test-embedding` | Embedding Service tests |
-| `make test-e2e` | All four browser profiles |
+| `make test-e2e` | The three default browser profiles |
 | `make test-e2e-iphone` | One browser profile |
 | `make serve-fake` | The game with the fake Embedding Service on port 8080 |
 
@@ -46,7 +46,7 @@ uv sync --extra embedding --extra game --extra test               # Embedding Se
 uv sync --extra all --extra e2e && make install-e2e-browsers
 ```
 
-`make test-e2e` stops at the first failing profile. Use `make -k test-e2e` to run all four anyway.
+`make test-e2e` stops at the first failing profile. Use `make -k test-e2e` to run all of them anyway.
 
 On Linux, `playwright install --with-deps` also installs the system libraries.
 
@@ -63,6 +63,7 @@ No test sleeps for a fixed time or is retried automatically.
 - Run one test: `uv run --no-sync python -m pytest tests/functional -k shuffle`.
 - Watch a browser test: `uv run --no-sync python -m pytest e2e --browser chromium --headed --slowmo 300 -k journey`.
 - Failed browser tests leave a screenshot and a trace in `test-results/<profile>/`. Open a trace with `uv run --no-sync playwright show-trace <trace.zip>`. CI uploads the same folder as an artifact.
+- If every test of one profile shows `ERROR` with `BrowserType.launch`, the browser did not start and no test ran. Reinstall it with `uv run --no-sync playwright install --force firefox` (or `chromium`, `webkit`). The other profiles can still run: `make -k test-e2e`.
 - A test that exposes a product defect is marked `xfail(strict=True)` with the reason, so it starts failing once the defect is fixed.
 
 ## What browser emulation does not cover
@@ -70,9 +71,11 @@ No test sleeps for a fixed time or is retried automatically.
 | Profile | Engine | Represents |
 | --- | --- | --- |
 | `desktop-chromium` | Chromium | Chrome and Edge on PC |
-| `desktop-firefox` | Firefox | Firefox on PC |
+| `desktop-firefox` (deferred) | Firefox | Firefox on PC |
 | `android` | Chromium with the `Pixel 7` descriptor | Chrome on Android |
 | `iphone` | WebKit with the `iPhone 15` descriptor | Safari on iPhone |
+
+`desktop-firefox` is not part of `make test-e2e` or CI, so Firefox is currently untested. Firefox failed to launch on the macOS machine used to build this suite (`BrowserType.launch`, `Could not find profile folder`). Run it with `make test-e2e-desktop-firefox`. See the [follow-up ticket](specs/gh-51-design-test-suite-for-the-projec/follow-up-firefox.md).
 
 These profiles set screen size, touch and user agent on desktop builds of the engines. They do **not** run iOS Safari or Android Chrome, and they cannot open a real on-screen keyboard. The reduced-height test only imitates the space a keyboard takes. The device checklist covers the rest.
 

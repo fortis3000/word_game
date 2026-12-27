@@ -14,8 +14,14 @@ Three decoupled services plus shared utilities and a vanilla Web UI:
 
 ## Domain Language & Standards
 
-- Use canonical domain terms from `GLOSSARY.md` consistently in code, tests, comments, and specs.
-- Follow every rule in `CODING_STANDARDS.md` (especially custom JSON logging, modern Python 3.13+ typing, vanilla JS frontend, and boundary-mocked tests).
+- Use canonical domain terms from [`GLOSSARY.md`](GLOSSARY.md) consistently in code, tests, comments, and specs.
+- Follow every rule in [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (especially custom JSON logging, modern Python 3.13+ typing, vanilla JS frontend, boundary-mocked tests, and SSOT documentation rules).
+
+## Documentation & Architecture
+
+- Start at [`docs/README.md`](docs/README.md) for the documentation index and **SSOT Ownership Matrix**.
+- Keep living architecture diagrams and references under `docs/architecture/` (`c4.md`, `business-process.md`, `call-diagrams.md`, `api-and-data.md`), operational runbooks under `docs/operations/`, accepted decisions under [`docs/adr/README.md`](docs/adr/README.md), and work-item specs under [`docs/specs/README.md`](docs/specs/README.md).
+- Automated documentation integrity checks (relative links, heading anchors, Mermaid blocks, ADR indexing, orphan docs, SSOT guards, and FastAPI route sync) live in `tests/docs/test_docs_integrity.py` and run as part of the standard `pytest` CI command below.
 
 ## Tooling & Verification Rules
 

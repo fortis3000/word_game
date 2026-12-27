@@ -6,7 +6,7 @@ Guidance for coding agents and **Software Factory** automated **Runs** working i
 
 Three decoupled services plus shared utilities and a vanilla Web UI:
 
-- **Game API & Web UI** (`src/game/`): FastAPI app (`api.py`), core game engine (`main.py`: `WordManager`, `WordGame`, `GameState`), Prometheus instrumentation (`metrics.py`), and static frontend (`static/index.html`, `static/js/app.js`, `static/js/translations.js`, `static/css/style.css`). Startup lifespan runs `scripts/stamp_cache.py` to hash static assets.
+- **Game API & Web UI** (`src/game/`): FastAPI app (`api.py`), core game engine (`main.py`: `WordManager`, `WordGame`, `GameState`), **Live Duel** engine (`duel.py`) and its WebSocket transport (`duel_socket.py`), Prometheus instrumentation (`metrics.py`), and static frontend (`static/index.html`, `static/js/app.js`, `static/js/duel.js`, `static/js/translations.js`, `static/css/style.css`). Startup lifespan runs `scripts/stamp_cache.py` to hash static assets.
 - **Embedding Service** (`src/embedding_service/`): FastAPI microservice (`main.py`, `models.py`) serving `/v1/embeddings`, `/v1/get_similarity`, and `/health` using a local `SentenceTransformer` model.
 - **Telegram Bot** (`src/telegram_bot/`): Launcher and inline PvP challenge/score bot (`__main__.py`, `message_manager.py`, `locales/`).
 - **Data, Shared & Utils**: Dictionary/config loading (`src/data/loader.py`, `configs/config.yaml`), pre-calculated embedding storage and offline generation (`src/data/embeddings.py`, `scripts/precompute_embeddings.py`), async HTTP client (`src/shared/embedding_client.py`), and structured JSON logging (`src/utils/logger.py`).

@@ -358,6 +358,20 @@ class WordGame:
             game_over=self.manager.is_game_over(),
         )
 
+    def get_state(self) -> GameState:
+        """Return the current state without changing it. Round fields are empty."""
+        return GameState(
+            current_words=self.manager.get_current_words(),
+            removed_words=[],
+            added_words=[],
+            similarities={},
+            round_score=0,
+            total_score=self.manager.total_score,
+            lives=self.manager.lives,
+            time_remaining=self.manager.get_time_remaining(),
+            game_over=self.manager.is_game_over(),
+        )
+
     def pause(self) -> None:
         """Pause the game."""
         self.manager.pause_game()

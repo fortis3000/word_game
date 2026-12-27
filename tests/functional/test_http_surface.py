@@ -78,7 +78,9 @@ def test_html_is_always_revalidated(client, path):
     assert response.headers["Pragma"] == "no-cache"
 
 
-@pytest.mark.parametrize("path", ["/css/style.css", "/js/app.js", "/js/translations.js"])
+@pytest.mark.parametrize(
+    "path", ["/css/style.css", "/js/app.js", "/js/duel.js", "/js/translations.js"]
+)
 def test_hashed_assets_are_cached_for_a_year(client, path):
     response = client.get(f"{path}?h=0123abcd")
 

@@ -6,7 +6,7 @@ This document is the Single Source of Truth (SSOT) for local setup, running serv
 
 The repository targets **Python 3.13+** and uses `uv` with optional dependency groups defined in [`pyproject.toml`](../../pyproject.toml):
 
-- `game` — FastAPI, Uvicorn, `httpx`, `prometheus-client`
+- `game` — FastAPI, Uvicorn, `httpx`, `prometheus-client`, `websockets`
 - `embedding` — `sentence-transformers`, pinned `transformers`, FastAPI, Uvicorn (heavy PyTorch extra)
 - `telegram` — `python-telegram-bot`, `aiohttp`
 - `lint` — `ruff`, `pymarkdownlnt`
@@ -62,6 +62,22 @@ Exposed host endpoints under the default Compose file:
 - **Embedding Service**: `http://localhost:8000` (container port `8000`, Docker `HEALTHCHECK` on `GET /health`)
 - **Prometheus UI**: `http://127.0.0.1:9090` (loopback-only bind)
 - **Telegram Bot**: outbound long-polling only (no exposed ports)
+
+## Live Duel Requirements
+
+**Live Duels** use a WebSocket on the same port as the rest of the **Game API**. Limits and close codes are in the [API reference](../architecture/api-and-data.md#live-duels).
+
+- **Proxy**: the HTTPS proxy in front of the **Game API** is not part of this repository. It must forward WebSocket upgrades for `/api/duel/` (HTTP/1.1 with the `Upgrade` and `Connection` headers). Its idle timeout must be longer than Uvicorn's 20-second ping interval. If it blocks upgrades, solo play still works, but every duel stays on "Connecting…".
+- **One worker**: run Uvicorn with a single worker. Players on different workers would not find each other.
+- **Restarts**: a restart or deployment ends every running duel.
+- **WebSocket package**: Uvicorn refuses WebSocket connections unless `websockets` is installed. It is part of the `game` extra. After building the image, check it:
+
+```bash
+docker compose -f docker/docker-compose.yaml run --rm --no-deps game-app \
+  .venv/bin/python -c "import websockets; print(websockets.__version__)"
+```
+
+After each deployment, play one **Live Duel** through the public HTTPS address.
 
 ## Offline Pre-Calculated Embeddings Workflow
 
@@ -158,7 +174,7 @@ Commit both report files when they support a decision.
 
 ## Static Asset Cache Stamping and Cache Headers
 
-To avoid stale CSS/JS in browsers and Telegram WebViews without introducing a JS bundler, `scripts/stamp_cache.py` hashes `style.css`, `app.js`, and `translations.js` (first 8 hex characters of MD5) and updates their `?h=<hash>` query strings in `src/game/static/index.html`.
+To avoid stale CSS/JS in browsers and Telegram WebViews without introducing a JS bundler, `scripts/stamp_cache.py` hashes `style.css`, `app.js`, `duel.js`, and `translations.js` (first 8 hex characters of MD5) and updates their `?h=<hash>` query strings in `src/game/static/index.html`.
 
 - Runs automatically during `docker/game.Dockerfile` build and inside the **Game API** FastAPI `lifespan` on startup/reload.
 - Can also be run manually after editing static assets:
@@ -198,7 +214,7 @@ The authoritative template and defaults live in [`.env.example`](../../.env.exam
 curl -u "${PROMETHEUS_USER}:${PROMETHEUS_PASSWORD}" http://localhost:80/metrics
 ```
 
-- **Prometheus UI**: open `http://127.0.0.1:9090` on the Docker host (or via SSH port forwarding) to inspect scrape target health (`game-app:8080`, configured in [`configs/prometheus.yml`](../../configs/prometheus.yml)) and query `http_requests_total`, `http_request_duration_seconds`, `game_words_submitted_total`, and `game_errors_total`.
+- **Prometheus UI**: open `http://127.0.0.1:9090` on the Docker host (or via SSH port forwarding) to inspect scrape target health (`game-app:8080`, configured in [`configs/prometheus.yml`](../../configs/prometheus.yml)) and query `http_requests_total`, `http_request_duration_seconds`, `game_words_submitted_total`, `game_errors_total`, and `game_duels_total`.
 
 ## Routine Maintenance Commands
 

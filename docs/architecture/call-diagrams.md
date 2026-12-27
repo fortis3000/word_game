@@ -34,7 +34,7 @@ sequenceDiagram
     rect rgb(240, 252, 240)
         Note over GameUvicorn,Client: Game API Lifespan Startup
         GameUvicorn->>Stamp: stamp_cache.main()
-        Stamp->>Stamp: Compute 8-char MD5 for style.css, app.js, translations.js and update index.html
+        Stamp->>Stamp: Compute 8-char MD5 for style.css, app.js, duel.js, translations.js and update index.html
         GameUvicorn->>GM: GameManager()
         GM->>Loader: load_config("configs/config.yaml")
         loop For each configured language (en, de, ru)
@@ -43,7 +43,7 @@ sequenceDiagram
         end
         GameUvicorn->>Client: EmbeddingClient(EMBEDDING_SERVICE_URL)
         GameUvicorn->>Client: await __aenter__() (open httpx.AsyncClient)
-        GameUvicorn-->>GameUvicorn: app.state.game_manager and app.state.embedding_client ready
+        GameUvicorn-->>GameUvicorn: app.state.game_manager, embedding_client and duel_manager ready
     end
 ```
 
@@ -324,4 +324,118 @@ sequenceDiagram
         Rep-->>CLI: JSON and Markdown paths
         CLI-->>Op: Exit code 0, or 1 with --fail-on-regression after a regression or missed floor
     end
+```
+
+## 8. Live Duel: Create, Join, and Synchronized Start
+
+Illustrates how two players reach the same start. No **Target Word** is sent before both boards are dealt.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Creator (duel.js)
+    participant API as Game API (api.py, duel_socket.py)
+    participant DM as DuelManager
+    participant D as Duel (supervisor task)
+    participant B as Opponent (duel.js)
+
+    A->>API: POST /api/duel?lang=en
+    API->>DM: create(lang)
+    DM->>D: Duel(secret Seed, first seat taken)
+    API-->>A: duel_id, player_token
+    A->>A: Store token, show /?duel=<duel_id>
+    A->>API: WS /api/duel/{duel_id}/ws, then hello with token
+    API->>D: connect(token, connection)
+    D-->>A: state (waiting)
+
+    B->>API: GET /api/duel/{duel_id}
+    API-->>B: status, lang, joinable (no seat taken)
+    B->>API: POST /api/duel/{duel_id}/join
+    API->>D: join()
+    alt Second seat already taken or duel not waiting
+        API-->>B: 409 Conflict
+    else Seat free
+        API-->>B: player_token
+        D-->>A: state (opponent joined)
+        B->>API: WS /api/duel/{duel_id}/ws, then hello with token
+        API->>D: connect(token, connection)
+        D-->>A: state (countdown)
+        D-->>B: state (countdown)
+        D->>D: Countdown over: init_game(seed) for both seats without awaiting
+        D-->>A: state (active, 5 Target Words)
+        D-->>B: state (active, same 5 Target Words)
+    end
+```
+
+## 9. Live Duel: Guess with Opponent Update
+
+Illustrates one **Guess**. The similarity request itself is the same as in [Play Round](#3-play-round-and-store-first-similarity-resolution).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Player A (duel.js)
+    participant S as duel_socket.py (A's connection)
+    participant D as Duel
+    participant WG as WordGame (A's seat)
+    participant Emb as Embedding Service
+    participant B as Player B (duel.js)
+
+    A->>S: guess (id 7, word)
+    S->>D: handle(command)
+    D->>D: Take the lock of A's seat
+    alt A is finished or the duel is not active
+        D-->>A: error (reply_to 7, not_active)
+    else A is playing
+        D->>WG: await play_round(word)
+        WG->>Emb: POST /v1/get_similarity
+        Note over D,B: B's commands go on meanwhile
+        alt Embedding Service fails
+            D-->>A: error (reply_to 7, internal_error), nothing changed
+        else Word too similar
+            D-->>A: error (reply_to 7, too_similar), nothing changed
+        else A finished or the duel ended while scoring
+            D-->>A: error (reply_to 7, not_active), frozen score stands
+        else Scored
+            Emb-->>WG: similarity_score[]
+            WG-->>D: GameState
+            D-->>A: state (reply_to 7, own board and round details)
+            D-->>B: state (A's score, Lives and time, no words)
+            D->>D: Wake the supervisor, because Bonus Time moved the deadline
+        end
+    end
+```
+
+## 10. Live Duel: Disconnect and Reconnect
+
+Illustrates a lost connection during play. A player who has already finished has no grace period, because their score stands.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Player A (duel.js)
+    participant S as duel_socket.py
+    participant D as Duel (supervisor task)
+    participant B as Player B (duel.js)
+
+    A--xS: Connection lost (closed, or WebSocket ping failed)
+    S->>D: disconnect()
+    D->>D: Start grace period, A's clock keeps running
+    D-->>B: state (opponent disconnected)
+    alt A returns in time
+        A->>S: WS /api/duel/{duel_id}/ws, then hello with stored token
+        S->>D: connect(token, connection)
+        D->>D: Clear grace period, close an older connection with 4409
+        D-->>A: state (complete view, no replay needed)
+        D-->>B: state (opponent connected)
+    else A's clock runs out first
+        D->>D: Freeze A's score, B plays on
+    else Grace period ends
+        alt B is connected or finished
+            D-->>B: state (result win, forfeit)
+        else B is also away and unfinished
+            D->>D: Abandoned, no winner
+        end
+    end
+    D->>D: Keep the result for the retention time, then remove the duel
 ```

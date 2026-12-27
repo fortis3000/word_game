@@ -9,6 +9,7 @@ from scripts import stamp_cache
 INDEX_HTML = """<link href="/css/style.css?h=__CSS_HASH__">
 <script src="/js/translations.js?h=__TRANSLATIONS_HASH__"></script>
 <script src="/js/app.js?h=0000"></script>
+<script src="/js/duel.js?h=__DUEL_HASH__"></script>
 """
 
 
@@ -31,11 +32,11 @@ def short_md5(text: str) -> str:
     return hashlib.md5(text.encode()).hexdigest()[:8]
 
 
-def test_stamps_all_three_assets_and_replaces_placeholders(static_site):
+def test_stamps_all_assets_and_replaces_placeholders(static_site):
     stamp_cache.main()
 
     html = static_site.read_text()
-    for name in ("style.css", "app.js", "translations.js"):
+    for name in ("style.css", "app.js", "duel.js", "translations.js"):
         assert f"{name}?h={short_md5(f'content of {name}')}" in html
     assert "__" not in html
 

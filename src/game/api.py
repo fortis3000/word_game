@@ -5,7 +5,7 @@ import secrets
 from typing import Dict
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request, Depends, status
+from fastapi import FastAPI, HTTPException, Request, Depends, WebSocket, status
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +13,16 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
 from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
 
+from src.game.duel import (
+    Duel,
+    DuelCapacityError,
+    DuelConfig,
+    DuelManager,
+    DuelStatus,
+    SeatUnavailableError,
+    UnsupportedLanguageError,
+)
+from src.game.duel_socket import serve_duel_socket
 from src.game.main import WordGame, WordManager, GameState
 from src.shared.embedding_client import EmbeddingClient
 from src.data.loader import load_words, load_config
@@ -35,6 +45,21 @@ class StartGameResponse(BaseModel):
 
 class PlayRequest(BaseModel):
     word: str = Field(..., min_length=1, max_length=100)
+
+
+class CreateDuelResponse(BaseModel):
+    duel_id: str
+    player_token: str
+
+
+class JoinDuelResponse(BaseModel):
+    player_token: str
+
+
+class DuelStatusResponse(BaseModel):
+    status: DuelStatus
+    lang: str
+    joinable: bool
 
 
 # Session Manager
@@ -97,10 +122,12 @@ async def lifespan(app: FastAPI):
 
     app.state.game_manager = game_manager
     app.state.embedding_client = embedding_client
+    app.state.duel_manager = DuelManager(game_manager.words, embedding_client, DuelConfig())
 
     yield
 
     # Cleanup
+    await app.state.duel_manager.shut_down()
     await embedding_client.__aexit__(None, None, None)
     logger.info("Game API shutting down...")
 
@@ -338,6 +365,47 @@ async def stop_game(session_id: str):
 
     del manager.games[session_id]
     return summary
+
+
+def find_duel(duel_id: str) -> Duel:
+    manager: DuelManager = app.state.duel_manager
+    duel = manager.get(duel_id)
+    if duel is None:
+        raise HTTPException(status_code=404, detail="Live Duel not found")
+    return duel
+
+
+@app.post("/api/duel", response_model=CreateDuelResponse)
+async def create_duel(lang: str = "en"):
+    manager: DuelManager = app.state.duel_manager
+    try:
+        duel = manager.create(lang)
+    except UnsupportedLanguageError:
+        raise HTTPException(status_code=400, detail="Unsupported language")
+    except DuelCapacityError:
+        logger.warning("Live Duel limit reached")
+        raise HTTPException(status_code=503, detail="Too many Live Duels, try again later")
+    return CreateDuelResponse(duel_id=duel.id, player_token=duel.creator_token)
+
+
+@app.get("/api/duel/{duel_id}", response_model=DuelStatusResponse)
+async def get_duel(duel_id: str):
+    duel = find_duel(duel_id)
+    return DuelStatusResponse(status=duel.status, lang=duel.lang, joinable=duel.joinable)
+
+
+@app.post("/api/duel/{duel_id}/join", response_model=JoinDuelResponse)
+async def join_duel(duel_id: str):
+    try:
+        return JoinDuelResponse(player_token=find_duel(duel_id).join())
+    except SeatUnavailableError:
+        raise HTTPException(status_code=409, detail="Live Duel cannot be joined")
+
+
+@app.websocket("/api/duel/{duel_id}/ws")
+async def duel_socket(websocket: WebSocket, duel_id: str):
+    client_type = get_client_type(websocket.headers.get("user-agent", ""))
+    await serve_duel_socket(websocket, app.state.duel_manager, duel_id, client_type)
 
 
 @app.get("/api/health")

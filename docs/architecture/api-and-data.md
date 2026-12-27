@@ -1,6 +1,6 @@
 # API, Data, and Metrics Reference
 
-This document is the Single Source of Truth (SSOT) for HTTP endpoints, request/response schemas, core gameplay constants, data/artifact formats, and Prometheus metrics across the **Word Similarity Game**. Domain vocabulary is defined in [`GLOSSARY.md`](../../GLOSSARY.md); runtime flows are illustrated in [Call Diagrams](call-diagrams.md).
+This document is the Single Source of Truth (SSOT) for HTTP and WebSocket endpoints, request/response schemas, core gameplay constants, data/artifact formats, and Prometheus metrics across the **Word Similarity Game**. Domain vocabulary is defined in [`GLOSSARY.md`](../../GLOSSARY.md); runtime flows are illustrated in [Call Diagrams](call-diagrams.md).
 
 ## Game API Endpoints (`src/game/api.py`)
 
@@ -14,6 +14,10 @@ The **Game API** exposes JSON gameplay endpoints, a liveness check, a Basic-Auth
 | `POST` | `/api/game/{session_id}/pause` | Path: `session_id` | `200 OK` `{"status": "paused"}` | `404` (session not found) |
 | `POST` | `/api/game/{session_id}/resume` | Path: `session_id` | `200 OK` `{"status": "resumed"}` | `404` (session not found) |
 | `POST` | `/api/game/{session_id}/stop` | Path: `session_id` | `200 OK` `{"total_score": int, "words_found": int, "session_id": str}` | `404` (session not found) |
+| `POST` | `/api/duel` | Query: `lang: str = "en"` | `200 OK` `{"duel_id": str, "player_token": str}` | `400` (unsupported language), `503` (limit of **Live Duels** reached) |
+| `GET` | `/api/duel/{duel_id}` | Path: `duel_id` | `200 OK` `{"status": str, "lang": str, "joinable": bool}`; takes no seat | `404` (unknown duel) |
+| `POST` | `/api/duel/{duel_id}/join` | Path: `duel_id` | `200 OK` `{"player_token": str}` | `404` (unknown duel), `409` (seat taken, or no longer waiting) |
+| `WS` | `/api/duel/{duel_id}/ws` | See [Live Duels](#live-duels) | See [Live Duels](#live-duels) | Close codes in [Live Duels](#live-duels) |
 | `GET` | `/api/health` | None | `200 OK` `{"status": "ok"}` | — |
 | `GET` | `/metrics` | HTTP Basic Auth (`PROMETHEUS_USER`, `PROMETHEUS_PASSWORD`); `include_in_schema=False` | `200 OK` Prometheus text exposition | `401 Unauthorized` (`WWW-Authenticate: Basic`) |
 
@@ -34,6 +38,67 @@ The **Game API** exposes JSON gameplay endpoints, a liveness check, a Basic-Auth
   - `lives: int` — remaining **Lives**.
   - `time_remaining: float` — remaining seconds (floored at `0.0`).
   - `game_over: bool` — `true` when `lives <= 0`, `time_remaining <= 0`, or both `deck` and `current_words` are empty.
+
+## Live Duels
+
+The rules are in `src/game/duel.py`, the WebSocket transport in `src/game/duel_socket.py`. The invite link is `/?duel=<duel_id>`. The `player_token` is the secret of one seat: it is sent only in the `hello` message, never in a URL, and never to the opponent. The solo `/api/game/{session_id}/*` routes cannot reach a **Live Duel**.
+
+### Client Messages
+
+JSON text. `id` is an integer chosen by the client.
+
+| Message | Meaning |
+| --- | --- |
+| `{"type": "hello", "token": "..."}` | Must be the first message |
+| `{"type": "guess", "id": 1, "word": "..."}` | Submit a **Guess** (1 to 100 characters, trimmed and lowercased) |
+| `{"type": "shuffle", "id": 2}` | **Shuffle** the player's own board |
+| `{"type": "leave"}` | Leave on purpose |
+
+Commands of one player run one at a time, in order. `leave` does not wait for them.
+
+### Server Messages
+
+`state` is always the complete view of one player:
+
+- `status`: `waiting`, `countdown`, `active` or `finished`.
+- `lang`, and `countdown_remaining` in seconds (`null` outside the countdown).
+- `reply_to`: the command `id` this message answers, or `null`.
+- `you`: `finished` and `game`, a `GameState`, or `null` before the start. Round fields are filled only when `reply_to` is set.
+- `opponent`: `joined`, `connected`, `finished`, `total_score`, `lives` and `time_remaining`. The last two are `null` before the start.
+- `result`: `null` until the end, then `outcome` (`win`, `loss`, `draw`, `none`), `reason`, `your_score` and `opponent_score`.
+
+| `reason` | Cause | Winner |
+| --- | --- | --- |
+| `score` | Both players finished | Higher score, or a draw |
+| `forfeit` | An unfinished player left, or stayed away past the grace period | The opponent |
+| `abandoned` | The grace period ended while the opponent was also away and unfinished, or an internal failure | None |
+| `cancelled` | A player left before the start | None |
+| `expired` | The duel did not start before the invitation ended | None |
+
+`error` carries `reply_to` and a `code`: `too_similar`, `not_enough_score`, `not_active`, `bad_message` or `internal_error`. An error never changes score, **Lives** or board.
+
+### Close Codes
+
+| Code | Meaning | Client reconnects |
+| --- | --- | --- |
+| `1000` | The duel was removed | Not needed after a result |
+| `1013` | The client read too slowly | Yes |
+| `4401` | Missing, late or wrong token | No |
+| `4404` | Unknown duel | No |
+| `4409` | Replaced by a newer connection to the same seat | No |
+
+### Limits
+
+`DuelConfig` in `src/game/duel.py` is the only place that defines them.
+
+| Limit | Value |
+| --- | --- |
+| Countdown | `3` seconds |
+| Grace period after a lost connection | `30` seconds |
+| Invitation | `10` minutes from creation |
+| Retention of a completed duel | `5` minutes; cancelled and expired duels are removed at once |
+| Simultaneous duels | `500` |
+| Wait for `hello` | `5` seconds |
 
 ## Embedding Service Endpoints (`src/embedding_service/main.py`)
 
@@ -191,11 +256,13 @@ Exposed on `GET /metrics` (protected by HTTP Basic Auth) and scraped every `15s`
 | `http_request_duration_seconds` | `Histogram` | `method`, `path`, `status_code`, `client_type` | Same bounded `path` and `client_type` buckets |
 | `game_errors_total` | `Counter` | `error_type`, `client_type` | `error_type` is strictly one of `session_not_found`, `invalid_move`, `internal_error` |
 | `game_words_submitted_total` | `Counter` | `client_type` | Submitted word text is logged in structured JSON logs, never placed in metric labels |
+| `game_duels_total` | `Counter` | `event` | `event` is `created`, `started`, or the `reason` a **Live Duel** ended; never a duel ID or **Seed** |
 
 `get_client_type(user_agent)` maps the `User-Agent` header into four fixed buckets: `telegram`, `mobile_browser`, `desktop_browser`, and `unknown`.
 
 ## Current Runtime Constraints and Implementation Notes
 
 - **In-memory session store**: `GameManager.games` is a process-local Python dictionary. Restarting the **Game API** drops active **Game Sessions**, and scaling beyond a single Uvicorn worker without sticky routing or external storage would split session state (see [ADR-0005](../adr/0005-in-memory-game-sessions-and-bounded-metrics.md)). Sessions that finish naturally via `game_over=True` remain in `manager.games` until process restart unless `POST /api/game/{session_id}/stop` is invoked.
+- **In-memory Live Duels**: `DuelManager` has the same process-local limits. A restart ends running duels, and a second worker would not know them. Unlike solo sessions, ended duels are removed automatically (see [ADR-0007](../adr/0007-live-duels-over-websockets.md)).
 - **Retained Telegram localization helper**: `src/telegram_bot/message_manager.py` (`MessageManager`) and `src/telegram_bot/locales/messages.json` remain instantiated in `src/telegram_bot/__main__.py` and covered by unit tests, while the active `/start`, `/help`, and inline query handlers currently emit hardcoded English messages directly.
-- **Game Over timer enforcement**: Client-side JavaScript ticks a 1-second display timer down to `0:00`, while authoritative expiration (`get_time_remaining() <= 0`) is enforced server-side on the next **Game API** interaction.
+- **Game Over timer enforcement**: Client-side JavaScript ticks a 1-second display timer down to `0:00`, while authoritative expiration (`get_time_remaining() <= 0`) is enforced server-side on the next **Game API** interaction. In a **Live Duel** the server ends the game by itself when the clock runs out.

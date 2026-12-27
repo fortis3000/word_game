@@ -247,3 +247,75 @@ flowchart TD
     O_DECIDE -->|"No"| O_KEEP
     O_DECIDE -->|"Yes"| O_THRESHOLD --> O_ROLLOUT --> O_DONE
 ```
+
+## Process 5: Live Duel
+
+Covers inviting, joining, synchronized play, lost connections, and the result of a **Live Duel**. The server decides every transition. Messages and limits are in [API, Data & Metrics Reference](api-and-data.md#live-duels).
+
+```mermaid
+flowchart TD
+    subgraph Creator["Pool: Creator (Web UI, duel.js)"]
+        C_START(("Start: Choose Language\nand Live Duel"))
+        C_WAIT["Waiting Screen\nShare or Copy Invite Link"]
+        C_PLAY["Play Own Board\nWatch Opponent Progress"]
+        C_RESULT((("End: Result Screen")))
+    end
+
+    subgraph Opponent["Pool: Opponent (Web UI, duel.js)"]
+        O_OPEN(("Start: Open Invite Link"))
+        O_CHECK{"Joinable?"}
+        O_REFUSED((("End: Duel Full or Ended")))
+        O_JOIN["Press Join"]
+        O_PLAY["Play Own Board\nWatch Opponent Progress"]
+        O_RESULT((("End: Result Screen")))
+    end
+
+    subgraph Server["Pool: Game API (src/game/duel.py)"]
+        S_CREATE["Create Duel with Secret Seed\nCreator Takes First Seat"]
+        S_READY{"Both Connected Before\nInvitation Ends?"}
+        S_NONE["No Winner\n(expired or cancelled)"]
+        S_COUNT["Run Countdown"]
+        S_LEFT_EARLY{"Player Leaves?"}
+        S_DEAL["Deal Both Boards and\nStart Both Clocks in One Step"]
+        S_EVENT{"What Happens Next?"}
+        S_ROUND["Apply Existing Rules to Own Board\nPush Progress to Opponent"]
+        S_FREEZE["Player Finished: Freeze Score"]
+        S_BOTH{"Both Finished?"}
+        S_GRACE{"Back Within\nGrace Period?"}
+        S_OTHER{"Opponent Also Away\nand Unfinished?"}
+        S_FORFEIT["Opponent Wins by Forfeit"]
+        S_ABANDON["Abandoned, No Winner"]
+        S_COMPARE["Higher Score Wins, Equal Is a Draw"]
+        S_SEND["Send Same Result to Both\nRemove Duel Later"]
+    end
+
+    C_START -.->|"POST /api/duel"| S_CREATE
+    S_CREATE -.->|"duel_id and token"| C_WAIT
+    C_WAIT -.->|"Link in Any Chat"| O_OPEN
+    O_OPEN --> O_CHECK
+    O_CHECK -->|"No"| O_REFUSED
+    O_CHECK -->|"Yes"| O_JOIN
+    O_JOIN -.->|"POST /join, then WebSocket"| S_READY
+    C_WAIT -.->|"WebSocket"| S_READY
+    S_READY -->|"No, or a Player Leaves"| S_NONE --> S_SEND
+    S_READY -->|"Yes"| S_COUNT --> S_LEFT_EARLY
+    S_LEFT_EARLY -->|"Yes"| S_NONE
+    S_LEFT_EARLY -->|"No"| S_DEAL --> S_EVENT
+    S_DEAL -.->|"Same 5 Target Words"| C_PLAY
+    S_DEAL -.->|"Same 5 Target Words"| O_PLAY
+    C_PLAY -.->|"Guess or Shuffle"| S_EVENT
+    O_PLAY -.->|"Guess or Shuffle"| S_EVENT
+    S_EVENT -->|"Guess or Shuffle"| S_ROUND --> S_EVENT
+    S_EVENT -->|"No Lives, Time or Words Left"| S_FREEZE --> S_BOTH
+    S_BOTH -->|"No"| S_EVENT
+    S_BOTH -->|"Yes"| S_COMPARE --> S_SEND
+    S_EVENT -->|"Unfinished Player Leaves"| S_FORFEIT --> S_SEND
+    S_EVENT -->|"Unfinished Player Disconnects"| S_GRACE
+    S_GRACE -->|"Yes"| S_EVENT
+    S_GRACE -->|"Clock Ran Out First"| S_FREEZE
+    S_GRACE -->|"No"| S_OTHER
+    S_OTHER -->|"No"| S_FORFEIT
+    S_OTHER -->|"Yes"| S_ABANDON --> S_SEND
+    S_SEND -.->|"result"| C_RESULT
+    S_SEND -.->|"result"| O_RESULT
+```

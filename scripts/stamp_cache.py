@@ -17,6 +17,10 @@ ASSETS = {
         "path": STATIC_DIR / "js" / "app.js",
         "pattern": r"app\.js\?h=([a-f0-9]+|__JS_HASH__)",
     },
+    "duel.js": {
+        "path": STATIC_DIR / "js" / "duel.js",
+        "pattern": r"duel\.js\?h=([a-f0-9]+|__DUEL_HASH__)",
+    },
     "translations.js": {
         "path": STATIC_DIR / "js" / "translations.js",
         "pattern": r"translations\.js\?h=([a-f0-9]+|__TRANSLATIONS_HASH__)",

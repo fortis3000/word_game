@@ -7,9 +7,9 @@ Welcome to the canonical documentation for the **Word Similarity Game** (`verbot
 ### Architecture & System Design (`docs/architecture/`)
 
 - [C4 & Deployment Architecture](architecture/c4.md) — System Context (L1), Container (L2), Component (L3) for the **Game API** and **Embedding Service**, and Docker Compose deployment topology.
-- [Business Process Diagrams (BPMN)](architecture/business-process.md) — End-to-end swimlane workflows for Solo Gameplay, **PvP Challenge** & Score Sharing, Offline **Dictionary** & **Pre-Calculated Embeddings** maintenance, and embedding model evaluation.
-- [Call Diagrams (Sequence Flows)](architecture/call-diagrams.md) — Concrete runtime call sequences for startup, **Game Session** start, store-first round evaluation, session controls, **Telegram Bot** flows, Prometheus/health probes, and embedding model evaluation.
-- [API, Data & Metrics Reference](architecture/api-and-data.md) — Authoritative HTTP routes, request/response models, gameplay constants, **Dictionary** and **Pre-Calculated Embeddings** schemas, evaluation KPIs and reports, and Prometheus metrics.
+- [Business Process Diagrams (BPMN)](architecture/business-process.md) — End-to-end swimlane workflows for Solo Gameplay, **PvP Challenge** & Score Sharing, Offline **Dictionary** & **Pre-Calculated Embeddings** maintenance, embedding model evaluation, and **Live Duels**.
+- [Call Diagrams (Sequence Flows)](architecture/call-diagrams.md) — Concrete runtime call sequences for startup, **Game Session** start, store-first round evaluation, session controls, **Telegram Bot** flows, Prometheus/health probes, embedding model evaluation, and **Live Duels**.
+- [API, Data & Metrics Reference](architecture/api-and-data.md) — Authoritative HTTP and WebSocket routes, request/response models, **Live Duel** messages, gameplay constants, **Dictionary** and **Pre-Calculated Embeddings** schemas, evaluation KPIs and reports, and Prometheus metrics.
 
 ### Operations (`docs/operations/`)
 
@@ -21,7 +21,7 @@ Welcome to the canonical documentation for the **Word Similarity Game** (`verbot
 
 ### Architectural Decisions (`docs/adr/`)
 
-- [ADR Index & Lifecycle](adr/README.md) — Immutable log of accepted architectural decisions (`0001`–`0006`) and supersession rules.
+- [ADR Index & Lifecycle](adr/README.md) — Immutable log of accepted architectural decisions (`0001`–`0007`) and supersession rules.
 - [ADR Template](adr/template.md) — Lightweight MADR template for new architectural decisions.
 
 ### Future Development Specifications (`docs/specs/`)
@@ -58,6 +58,7 @@ Every knowledge domain in this repository has exactly one authoritative owner. O
 | Dictionary paths & embedding model parameters | [`configs/config.yaml`](../configs/config.yaml) | Loaded by `src/data/loader.py` |
 | **Embedding Benchmark** data | [`benchmarks/embedding_quality/`](../benchmarks/embedding_quality) | First-party labels, reviewed in pull requests |
 | Evaluation KPI & verdict definitions | [`docs/architecture/api-and-data.md`](architecture/api-and-data.md#evaluation-kpis) | Computed by `src/evaluation/` |
+| **Live Duel** timing & capacity limits | [`src/game/duel.py`](../src/game/duel.py) | `DuelConfig`; explained in the API reference |
 | **Similarity Score** thresholds | [`src/game/rules.py`](../src/game/rules.py) | Shared by the game and the evaluation |
 | Environment variable template & defaults | [`.env.example`](../.env.example) | Operational meanings live in the ops runbook |
 | Architectural decisions & trade-off history | [`docs/adr/README.md`](adr/README.md) | Individual ADRs are immutable once `Accepted` |

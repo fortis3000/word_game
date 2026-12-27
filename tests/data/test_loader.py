@@ -32,3 +32,24 @@ def test_load_words_success(tmp_path):
 def test_load_words_not_found():
     with pytest.raises(FileNotFoundError):
         load_words("non_existent_words.csv")
+
+
+def test_load_words_header_only(tmp_path):
+    csv_file = tmp_path / "empty_words.csv"
+    csv_file.write_text("id,word")
+
+    assert load_words(csv_file) == {}
+
+
+def test_load_words_skips_a_row_with_fewer_than_two_columns(tmp_path):
+    csv_file = tmp_path / "words.csv"
+    csv_file.write_text("id,word\n1,hello\nbroken\n3,world", encoding="utf-8")
+
+    assert load_words(csv_file) == {0: "hello", 2: "world"}
+
+
+def test_load_words_takes_the_second_column_of_a_wider_row(tmp_path):
+    csv_file = tmp_path / "words.csv"
+    csv_file.write_text("id,word,note\n1,hello,greeting", encoding="utf-8")
+
+    assert load_words(csv_file) == {0: "hello"}

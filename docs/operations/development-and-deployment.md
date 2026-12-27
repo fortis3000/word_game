@@ -1,6 +1,6 @@
 # Development and Deployment Runbook
 
-This document is the Single Source of Truth (SSOT) for local setup, running services directly or via Docker Compose, offline **Pre-Calculated Embeddings** generation, static asset cache stamping, operational environment configuration, and Prometheus monitoring. For CI verification commands see [`AGENTS.md`](../../AGENTS.md); for HTTP schemas and data formats see [API, Data & Metrics Reference](../architecture/api-and-data.md).
+This document is the Single Source of Truth (SSOT) for local setup, running services directly or via Docker Compose, offline **Pre-Calculated Embeddings** generation, embedding model evaluation, static asset cache stamping, operational environment configuration, and Prometheus monitoring. For CI verification commands see [`AGENTS.md`](../../AGENTS.md); for HTTP schemas and data formats see [API, Data & Metrics Reference](../architecture/api-and-data.md).
 
 ## Prerequisites and Dependency Setup
 
@@ -11,6 +11,8 @@ The repository targets **Python 3.13+** and uses `uv` with optional dependency g
 - `telegram` — `python-telegram-bot`, `aiohttp`
 - `lint` — `ruff`, `pymarkdownlnt`
 - `test` — `pytest`, `pytest-asyncio`, `pytest-cov`
+- `e2e` — browser test dependencies (see the [Testing Guide](../testing.md))
+- `mutation` — mutation testing tool and the dependencies of the tests it runs (see the [Testing Guide](../testing.md#mutation-testing))
 
 Install dependencies for local development:
 
@@ -96,6 +98,64 @@ Key CLI flags in `scripts/precompute_embeddings.py`:
 - **Atomicity**: Each language writes sibling temporary files with `os.fsync()` and swaps them via `Path.replace()` (`.f32` then `.meta.json`).
 - **Startup strictness**: At **Embedding Service** startup, corrupt or schema-mismatched artifacts always raise `RuntimeError` (fail-fast). Missing or stale (`dict_sha256` mismatch) artifacts log a structured JSON warning and fall back to live CPU inference unless `REQUIRE_PRECOMPUTED_EMBEDDINGS=true`, which turns missing or stale artifacts into a startup `RuntimeError`.
 
+## Evaluating Embedding Models
+
+Run an evaluation before changing the configured embedding model. It scores the current model (the *baseline*) and any candidates on the **Embedding Benchmark**. KPIs, verdicts and file formats are defined in [API, Data & Metrics Reference](../architecture/api-and-data.md#evaluation-kpis).
+
+Automated tests use fake encoders, so they prove that the pipeline is correct but say nothing about a real model. Only a run with local weights does.
+
+### Running an Evaluation
+
+1. Accept the model's license if it has one, and download its weights to a directory under `models/`. The tool never downloads a model.
+2. Add the candidate under `embedding_evaluation.candidates` in [`configs/config.yaml`](../../configs/config.yaml). The file holds a commented example. With no candidates, the report covers the baseline only.
+3. Run:
+
+```bash
+MODEL_PATH="models/embeddinggemma300" make evaluate-embeddings
+
+# Or call the script directly to pass options
+uv run --extra embedding python scripts/evaluate_embeddings.py \
+  --baseline-path models/embeddinggemma300 \
+  --candidate org/model
+```
+
+| Flag | Default | Purpose |
+| --- | --- | --- |
+| `--config` | `configs/config.yaml` | Path to YAML configuration file |
+| `--baseline-path` | `MODEL_PATH` env var or `embeddings.model_name` | Local directory of the configured model |
+| `--candidate` | All configured candidates | Evaluate only this `model_name` (repeatable) |
+| `--output-dir` | `embedding_evaluation.output_dir` | Override the report directory |
+| `--fail-on-regression` | `false` | Turn a regression or a missed KPI floor into exit code `1` |
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Run completed |
+| `1` | `--fail-on-regression` is set, and a candidate regressed or any model missed a floor |
+| `2` | Invalid input or a model failure; no report is written |
+
+`make` reports any failure as its own exit code `2`, so scripts should call the Python command.
+
+Models are judged as drop-in replacements, without prompts or prefixes. A model that needs a prompt would first need a change in the **Embedding Service**.
+
+### Reading a Report
+
+1. Start with the verdict and the **Ordering Score** in the first table. `no_clear_difference` is common for similar models: the benchmark is small, so it cannot separate them.
+2. Look at the KPIs by language. A gain in one language can hide a loss in another.
+3. Compare the balanced accuracy at the current and the suggested threshold. The second one is optimistic, because the threshold is chosen on the same rows.
+4. Read the worst-scored rows. If a label is wrong, correct the benchmark in a pull request and run again. Do not change labels to favor a model.
+5. Check latency, load time and disk size. They are only comparable within one run on an otherwise idle machine.
+
+Commit both report files when they support a decision.
+
+### Switching the Model
+
+1. Commit the evaluation report that supports the switch.
+2. Change `model_name` and `dimension` under `embeddings` in [`configs/config.yaml`](../../configs/config.yaml), and remove the model from `candidates`.
+3. Point `MODEL_PATH` at the new weights. For Docker Compose, also change the model mount in [`docker/docker-compose.yaml`](../../docker/docker-compose.yaml).
+4. Review the match threshold in `src/game/rules.py` against the Suggested Threshold. An `improvement` verdict does not mean that the model works at the current value. A change alters gameplay and needs its own review.
+5. Run `make precompute-embeddings`. Existing **Pre-Calculated Embeddings** belong to the old model, and the **Embedding Service** refuses to start with them.
+6. Rebuild and restart the **Embedding Service**, whose image contains `configs/`, then check `GET /health`.
+
 ## Static Asset Cache Stamping and Cache Headers
 
 To avoid stale CSS/JS in browsers and Telegram WebViews without introducing a JS bundler, `scripts/stamp_cache.py` hashes `style.css`, `app.js`, and `translations.js` (first 8 hex characters of MD5) and updates their `?h=<hash>` query strings in `src/game/static/index.html`.
@@ -118,7 +178,7 @@ The authoritative template and defaults live in [`.env.example`](../../.env.exam
 
 | Variable | Consumed By | Operational Purpose |
 | --- | --- | --- |
-| `MODEL_PATH` | **Embedding Service**, `scripts/precompute_embeddings.py` | Local filesystem path to `google/embeddinggemma-300M` weights (`local_files_only=True`) |
+| `MODEL_PATH` | **Embedding Service**, `scripts/precompute_embeddings.py`, `scripts/evaluate_embeddings.py` (baseline) | Local filesystem path to `google/embeddinggemma-300M` weights (`local_files_only=True`) |
 | `CONFIG_PATH` | **Embedding Service** | Optional override for `configs/config.yaml` path |
 | `EMBEDDINGS_PATH` | **Embedding Service** | Directory containing paired `<lang>.meta.json` and `<lang>.f32` artifacts |
 | `REQUIRE_PRECOMPUTED_EMBEDDINGS` | **Embedding Service** | Set `true`/`1` to fail startup on missing or stale artifacts instead of falling back |

@@ -26,3 +26,6 @@ This directory holds per-work-item specifications (`outcome-spec.md` and `design
 | --- | --- | --- | --- |
 | `gh-47` | Offline Pre-Calculated Dictionary Embeddings | Historical Archive | [Outcome Spec](gh-47-make-embeddings-pre-calculated-o/outcome-spec.md), [Design Plan](gh-47-make-embeddings-pre-calculated-o/design-plan.md) |
 | `gh-50` | Maintainable Repository Documentation & SSOT Structure | Active | [Outcome Spec](gh-50-add-docs-to-the-repo/outcome-spec.md), [Design Plan](gh-50-add-docs-to-the-repo/design-plan.md) |
+| `gh-51` | Test Suite Design | Active | [Outcome Spec](gh-51-design-test-suite-for-the-projec/outcome-spec.md), [Design Plan](gh-51-design-test-suite-for-the-projec/design-plan.md) |
+| `gh-52` | Mutation Testing for the Core Game Rules | Active | [Outcome Spec](gh-52-add-mutation-testing/outcome-spec.md), [Design Plan](gh-52-add-mutation-testing/design-plan.md) |
+| `gh-56` | Embedding Model Quality Evaluation | Active | [Outcome Spec](gh-56-automated-quality-checks-for-emb/outcome-spec.md), [Design Plan](gh-56-automated-quality-checks-for-emb/design-plan.md) |

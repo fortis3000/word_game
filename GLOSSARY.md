@@ -52,6 +52,14 @@ _Avoid_: Corpus, lexicon, vocab file
 Offline-generated unit-length `float32` vectors for configured **Dictionary** words stored as paired `<lang>.meta.json` and `<lang>.f32` files under `data/processed/embeddings/` and loaded into memory by the **Embedding Service** to avoid per-request inference for known words.
 _Avoid_: Embedding cache, vector dump, static index
 
+**Embedding Benchmark**:
+The versioned word pairs under `benchmarks/embedding_quality/`, labeled by how a **Guess** relates to a **Target Word**, used to compare embedding models offline.
+_Avoid_: Test set, golden data, eval corpus
+
+**Ordering Score**:
+The primary KPI for choosing an embedding model: how reliably it ranks close pairs above related pairs, and related pairs above unrelated ones, on the **Embedding Benchmark** (1.0 is perfect, 0.5 is chance).
+_Avoid_: Accuracy, model score, quality score
+
 **Embedding Service**:
 The standalone FastAPI microservice (`src/embedding_service/`) hosting the local sentence-transformer model and exposing `/v1/embeddings`, `/v1/get_similarity`, and `/health`.
 _Avoid_: Model server, AI backend

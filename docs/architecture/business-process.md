@@ -199,3 +199,51 @@ flowchart TD
     S_REQ_STALE -->|"No"| S_WARN_STALE --> S_LOAD
     S_LOAD --> S_READY
 ```
+
+## Process 4: Embedding Model Evaluation and Selection
+
+Covers comparing candidate models with the configured one, from candidate to report, human decision and rollout. The tool only advises: every change after the report is made by a person. KPI and verdict definitions are in [API, Data & Metrics Reference](api-and-data.md#evaluation-kpis); commands are in the [runbook](../operations/development-and-deployment.md#evaluating-embedding-models).
+
+```mermaid
+flowchart TD
+    subgraph Operator["Pool: Operator"]
+        O_START(("Start: Candidate Model Proposed"))
+        O_PREP["Accept License, Download Weights\nAdd Candidate to configs/config.yaml"]
+        O_RUN["Run make evaluate-embeddings"]
+        O_FIX["Fix Input or Model Files"]
+        O_READ["Read Report: Verdict, KPIs,\nWorst-Scored Rows, Runtime Cost"]
+        O_LABELS{"Wrong Labels\nFound?"}
+        O_RELABEL["Correct Embedding Benchmark\nin a Reviewed Pull Request"]
+        O_DECIDE{"Switch Model?"}
+        O_KEEP((("End: Keep Current Model")))
+        O_THRESHOLD["Review Match Threshold\nAgainst the Suggested Threshold"]
+        O_ROLLOUT["Update Model Config and Weights\nRecompute Pre-Calculated Embeddings"]
+        O_DONE((("End: New Model Deployed")))
+    end
+
+    subgraph Tool["Pool: Offline Evaluation (scripts/evaluate_embeddings.py)"]
+        T_CHECK{"Config and\nBenchmark Valid?"}
+        T_BOARDS["Draw Seeded Boards\n(Same for Every Model)"]
+        T_MODEL["Load Next Model, Encode Words\nCompute KPIs, Release Model"]
+        T_VECTORS{"Loaded and\nVectors Valid?"}
+        T_MORE{"More Models?"}
+        T_COMPARE["Compare Candidates with Baseline\nCheck KPI Floors"]
+        T_REPORT["Write JSON and Markdown Report"]
+        T_FAIL["Exit Code 2, No Report"]
+    end
+
+    O_START --> O_PREP --> O_RUN
+    O_RUN -.-> T_CHECK
+    T_CHECK -->|"No"| T_FAIL
+    T_CHECK -->|"Yes"| T_BOARDS --> T_MODEL --> T_VECTORS
+    T_VECTORS -->|"No"| T_FAIL
+    T_VECTORS -->|"Yes"| T_MORE
+    T_MORE -->|"Yes"| T_MODEL
+    T_MORE -->|"No"| T_COMPARE --> T_REPORT
+    T_FAIL -.->|"File, Line or Model in Log"| O_FIX --> O_RUN
+    T_REPORT -.->|"Report"| O_READ --> O_LABELS
+    O_LABELS -->|"Yes"| O_RELABEL --> O_RUN
+    O_LABELS -->|"No"| O_DECIDE
+    O_DECIDE -->|"No"| O_KEEP
+    O_DECIDE -->|"Yes"| O_THRESHOLD --> O_ROLLOUT --> O_DONE
+```

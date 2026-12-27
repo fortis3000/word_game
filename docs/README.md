@@ -7,17 +7,21 @@ Welcome to the canonical documentation for the **Word Similarity Game** (`verbot
 ### Architecture & System Design (`docs/architecture/`)
 
 - [C4 & Deployment Architecture](architecture/c4.md) — System Context (L1), Container (L2), Component (L3) for the **Game API** and **Embedding Service**, and Docker Compose deployment topology.
-- [Business Process Diagrams (BPMN)](architecture/business-process.md) — End-to-end swimlane workflows for Solo Gameplay, **PvP Challenge** & Score Sharing, and Offline **Dictionary** & **Pre-Calculated Embeddings** maintenance.
-- [Call Diagrams (Sequence Flows)](architecture/call-diagrams.md) — Concrete runtime call sequences for startup, **Game Session** start, store-first round evaluation, session controls, **Telegram Bot** flows, and Prometheus/health probes.
-- [API, Data & Metrics Reference](architecture/api-and-data.md) — Authoritative HTTP routes, request/response models, gameplay constants, **Dictionary** and **Pre-Calculated Embeddings** schemas, and Prometheus metrics.
+- [Business Process Diagrams (BPMN)](architecture/business-process.md) — End-to-end swimlane workflows for Solo Gameplay, **PvP Challenge** & Score Sharing, Offline **Dictionary** & **Pre-Calculated Embeddings** maintenance, and embedding model evaluation.
+- [Call Diagrams (Sequence Flows)](architecture/call-diagrams.md) — Concrete runtime call sequences for startup, **Game Session** start, store-first round evaluation, session controls, **Telegram Bot** flows, Prometheus/health probes, and embedding model evaluation.
+- [API, Data & Metrics Reference](architecture/api-and-data.md) — Authoritative HTTP routes, request/response models, gameplay constants, **Dictionary** and **Pre-Calculated Embeddings** schemas, evaluation KPIs and reports, and Prometheus metrics.
 
 ### Operations (`docs/operations/`)
 
-- [Development & Deployment Runbook](operations/development-and-deployment.md) — Local `uv` development, Docker Compose deployment, offline embedding precomputation, static asset cache stamping, environment variables, and Prometheus inspection.
+- [Development & Deployment Runbook](operations/development-and-deployment.md) — Local `uv` development, Docker Compose deployment, offline embedding precomputation, embedding model evaluation, static asset cache stamping, environment variables, and Prometheus inspection.
+
+### Testing (`docs/`)
+
+- [Testing Guide](testing.md) — Test levels, commands, browser profiles and the device checklist.
 
 ### Architectural Decisions (`docs/adr/`)
 
-- [ADR Index & Lifecycle](adr/README.md) — Immutable log of accepted architectural decisions (`0001`–`0005`) and supersession rules.
+- [ADR Index & Lifecycle](adr/README.md) — Immutable log of accepted architectural decisions (`0001`–`0006`) and supersession rules.
 - [ADR Template](adr/template.md) — Lightweight MADR template for new architectural decisions.
 
 ### Future Development Specifications (`docs/specs/`)
@@ -50,7 +54,11 @@ Every knowledge domain in this repository has exactly one authoritative owner. O
 | Runtime HTTP & internal call sequences | [`docs/architecture/call-diagrams.md`](architecture/call-diagrams.md) | Mermaid sequence diagrams |
 | HTTP endpoints, constants, data schemas & metrics | [`docs/architecture/api-and-data.md`](architecture/api-and-data.md) | Verified against FastAPI routes in CI |
 | Local dev, Docker, precompute, cache stamping & ops | [`docs/operations/development-and-deployment.md`](operations/development-and-deployment.md) | References config/env files instead of copying |
+| Test levels, test commands & device checklist | [`docs/testing.md`](testing.md) | Binding rules live in `CODING_STANDARDS.md` |
 | Dictionary paths & embedding model parameters | [`configs/config.yaml`](../configs/config.yaml) | Loaded by `src/data/loader.py` |
+| **Embedding Benchmark** data | [`benchmarks/embedding_quality/`](../benchmarks/embedding_quality) | First-party labels, reviewed in pull requests |
+| Evaluation KPI & verdict definitions | [`docs/architecture/api-and-data.md`](architecture/api-and-data.md#evaluation-kpis) | Computed by `src/evaluation/` |
+| **Similarity Score** thresholds | [`src/game/rules.py`](../src/game/rules.py) | Shared by the game and the evaluation |
 | Environment variable template & defaults | [`.env.example`](../.env.example) | Operational meanings live in the ops runbook |
 | Architectural decisions & trade-off history | [`docs/adr/README.md`](adr/README.md) | Individual ADRs are immutable once `Accepted` |
 | Work-item specs & design plans | [`docs/specs/README.md`](specs/README.md) | Per-work-item history; living truth moves to `docs/architecture/` |

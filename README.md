@@ -30,13 +30,22 @@ words using hints provided by a powerful AI.
 
 ## Pre-Calculated Embeddings
 
-Dictionary **Target Words** can be precomputed offline so the **Embedding Service** serves them from memory without per-request CPU inference:
+Dictionary **Target Words** can be precomputed offline so the **Embedding Service** serves them from memory without per-request CPU inference. See the [Development and Deployment Runbook](docs/operations/development-and-deployment.md#offline-pre-calculated-embeddings-workflow) for CLI flags, `make precompute-embeddings`, and startup freshness settings.
 
-```bash
-uv run --extra embedding python scripts/precompute_embeddings.py --model-path models/embeddinggemma300
-```
+---
 
-This writes paired `<lang>.meta.json` and `<lang>.f32` artifacts to `data/processed/embeddings/` (or run `make precompute-embeddings`). At runtime, configure `EMBEDDINGS_PATH` to override the artifact directory and set `REQUIRE_PRECOMPUTED_EMBEDDINGS=true` to fail startup if configured language artifacts are missing or stale.
+## Documentation
+
+Full technical documentation lives under [`docs/`](docs/README.md):
+
+- [Documentation Hub & SSOT Matrix](docs/README.md) — Navigation index and single-source-of-truth ownership across the repository.
+- [C4 & Deployment Architecture](docs/architecture/c4.md) — System context, container, component, and Docker Compose topology diagrams in Mermaid.
+- [Business Process Diagrams (BPMN)](docs/architecture/business-process.md) — Solo gameplay, **PvP Challenge**, and offline embedding workflows.
+- [Call Diagrams](docs/architecture/call-diagrams.md) — Runtime HTTP and internal sequence flows.
+- [API, Data & Metrics Reference](docs/architecture/api-and-data.md) — Endpoints, schemas, gameplay constants, and Prometheus metrics.
+- [Development & Deployment Runbook](docs/operations/development-and-deployment.md) — Local `uv` setup, Docker Compose, precomputation, cache stamping, and monitoring.
+- [Architecture Decision Records](docs/adr/README.md) — Accepted architectural decisions and template.
+- [Future Development Specifications](docs/specs/README.md) — Specification lifecycle, index, and reusable templates.
 
 ---
 

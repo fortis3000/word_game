@@ -32,7 +32,7 @@ Project-specific engineering rules for `word_game` beyond what Ruff and PyMarkdo
 
 `docs/testing.md` is the guide; these are the binding rules.
 
-- Four levels, each with one home: **unit** (`tests/<component>/`, mirroring `src/` and `scripts/`), **functional** (`tests/functional/`, HTTP journeys through the assembled **Game API**), **browser** (`e2e/`, player journeys in the Web UI), and **device** (the checklist in `docs/testing.md`).
+- Four levels, each with one home: **unit** (`tests/<component>/`, mirroring `src/` and `scripts/`, plus repository documentation checks under `tests/docs/`), **functional** (`tests/functional/`, HTTP journeys through the assembled **Game API**), **browser** (`e2e/`, player journeys in the Web UI), and **device** (the checklist in `docs/testing.md`).
 - Test a behavior at the lowest level that can prove it. Higher levels cover the wiring and do not repeat rule permutations.
 - Test observable behavior at public seams (`WordManager`, `WordGame`, FastAPI routes via `TestClient`, `EmbeddingClient`, `MessageManager`) rather than private helpers.
 - Functional and browser tests replace only the **Embedding Service**, with the single fake in `tests/support/fake_embedding.py`. Unit tests mock `EmbeddingClient` and `SentenceTransformer` at service boundaries, so no test needs model weights, `data/`, secrets, or internet access.
@@ -40,3 +40,10 @@ Project-specific engineering rules for `word_game` beyond what Ruff and PyMarkdo
 - Test file names are unique across `tests/`.
 - Running tests must not modify tracked files.
 - Keep coverage of `src/` and `scripts/` at or above CI's **80%** threshold (`--fail-under=80`).
+
+## Documentation & SSOT
+
+- Write all architecture, business process, and call diagrams as fenced `mermaid` code blocks directly inside Markdown files under `docs/`; do not introduce external doc site builders or commit exported diagram images.
+- Follow the **SSOT Ownership Matrix** in [`docs/README.md`](docs/README.md): link to the canonical document instead of duplicating facts, constants, CLI flags, or configuration templates.
+- Update `docs/architecture/` (C4, BPMN, call diagrams, API/data reference) and `docs/operations/` in the same change whenever routes, service boundaries, gameplay rules, or operational workflows change, and add a new sequential ADR under `docs/adr/` for durable architectural trade-offs.
+- Ensure all Markdown changes pass `uv run --no-sync pymarkdown scan .` and `tests/docs/test_docs_integrity.py`.

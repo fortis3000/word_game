@@ -1,0 +1,147 @@
+# Development and Deployment Runbook
+
+This document is the Single Source of Truth (SSOT) for local setup, running services directly or via Docker Compose, offline **Pre-Calculated Embeddings** generation, static asset cache stamping, operational environment configuration, and Prometheus monitoring. For CI verification commands see [`AGENTS.md`](../../AGENTS.md); for HTTP schemas and data formats see [API, Data & Metrics Reference](../architecture/api-and-data.md).
+
+## Prerequisites and Dependency Setup
+
+The repository targets **Python 3.13+** and uses `uv` with optional dependency groups defined in [`pyproject.toml`](../../pyproject.toml):
+
+- `game` — FastAPI, Uvicorn, `httpx`, `prometheus-client`
+- `embedding` — `sentence-transformers`, pinned `transformers`, FastAPI, Uvicorn (heavy PyTorch extra)
+- `telegram` — `python-telegram-bot`, `aiohttp`
+- `lint` — `ruff`, `pymarkdownlnt`
+- `test` — `pytest`, `pytest-asyncio`, `pytest-cov`
+
+Install dependencies for local development:
+
+```bash
+# Fast local development (Game API, Telegram Bot, linting, tests)
+uv sync --extra game --extra telegram --extra lint --extra test
+
+# Full stack including local PyTorch / SentenceTransformer weights
+uv sync --all-extras
+```
+
+Always execute Python tools inside the workspace via `uv run --no-sync ...` (or `uv run --extra <group> ...` when activating a specific extra).
+
+## Running Services Locally (Without Docker)
+
+Start each service in its own terminal from the repository root:
+
+```bash
+# 1. Embedding Service (requires local model weights at MODEL_PATH)
+MODEL_PATH="models/embeddinggemma300" \
+  uv run --extra embedding uvicorn src.embedding_service.main:app --host 0.0.0.0 --port 8000
+
+# 2. Game API and Web UI (uses EMBEDDING_SERVICE_URL, default http://localhost:8000)
+uv run --extra game uvicorn src.game.api:app --host 0.0.0.0 --port 8080 --reload
+
+# 3. Telegram Bot (optional; requires a valid BotFather token)
+TELEGRAM_BOT_TOKEN="<token>" GAME_URL="http://localhost:8080" \
+  uv run --extra telegram python -m src.telegram_bot
+```
+
+Note that running `src/game/api.py` directly (`uv run --extra game python -m src.game.api`) defaults to port `8001`, whereas Docker Compose runs Uvicorn on port `8080`.
+
+## Running with Docker Compose
+
+1. Copy [`.env.example`](../../.env.example) to `.env` at the repository root and set required secrets (`TELEGRAM_BOT_TOKEN`, `PROMETHEUS_PASSWORD`, and optionally `HF_TOKEN`).
+2. Place the local `google/embeddinggemma-300M` model directory at `models/embeddinggemma300/`.
+3. Precompute dictionary embeddings (recommended before startup; see below).
+4. Start the stack using [`docker/docker-compose.yaml`](../../docker/docker-compose.yaml):
+
+```bash
+docker compose -f docker/docker-compose.yaml up --build
+```
+
+Exposed host endpoints under the default Compose file:
+
+- **Web UI & Game API**: `http://localhost:80` (container port `8080`)
+- **Embedding Service**: `http://localhost:8000` (container port `8000`, Docker `HEALTHCHECK` on `GET /health`)
+- **Prometheus UI**: `http://127.0.0.1:9090` (loopback-only bind)
+- **Telegram Bot**: outbound long-polling only (no exposed ports)
+
+## Offline Pre-Calculated Embeddings Workflow
+
+**Pre-Calculated Embeddings** eliminate CPU inference for known **Dictionary** words during gameplay. Model and dictionary paths are controlled by [`configs/config.yaml`](../../configs/config.yaml).
+
+### Generating Artifacts
+
+Run the CLI directly or via the `Makefile` shortcut:
+
+```bash
+# Using the Makefile target (uses MODEL_PATH env var or config model_name)
+make precompute-embeddings
+
+# Explicit local model path and options
+uv run --extra embedding python scripts/precompute_embeddings.py \
+  --model-path models/embeddinggemma300 \
+  --batch-size 64
+```
+
+Key CLI flags in `scripts/precompute_embeddings.py`:
+
+| Flag | Default | Purpose |
+| --- | --- | --- |
+| `--config` | `configs/config.yaml` | Path to YAML configuration file |
+| `--output-dir` | `data.embeddings_path` (`data/processed/embeddings`) | Override destination directory for `<lang>.meta.json` and `<lang>.f32` |
+| `--model-path` | `MODEL_PATH` env var or `embeddings.model_name` | Local `SentenceTransformer` model directory (`local_files_only=True`) |
+| `--lang` | All configured languages | Repeatable or comma-separated subset (for example `--lang en,de`) |
+| `--batch-size` | `64` | Number of words per `model.encode()` batch |
+| `--force` | `false` | Recompute even when the existing artifact matches the source CSV `dict_sha256` |
+
+### Freshness and Failure Modes
+
+- **Idempotency**: When `--force` is omitted, languages whose existing artifact passes validation and matches `dict_sha256`, `model_name`, `embedding_dim`, `dtype`, and `normalized` are skipped without loading the model.
+- **Atomicity**: Each language writes sibling temporary files with `os.fsync()` and swaps them via `Path.replace()` (`.f32` then `.meta.json`).
+- **Startup strictness**: At **Embedding Service** startup, corrupt or schema-mismatched artifacts always raise `RuntimeError` (fail-fast). Missing or stale (`dict_sha256` mismatch) artifacts log a structured JSON warning and fall back to live CPU inference unless `REQUIRE_PRECOMPUTED_EMBEDDINGS=true`, which turns missing or stale artifacts into a startup `RuntimeError`.
+
+## Static Asset Cache Stamping and Cache Headers
+
+To avoid stale CSS/JS in browsers and Telegram WebViews without introducing a JS bundler, `scripts/stamp_cache.py` hashes `style.css`, `app.js`, and `translations.js` (first 8 hex characters of MD5) and updates their `?h=<hash>` query strings in `src/game/static/index.html`.
+
+- Runs automatically during `docker/game.Dockerfile` build and inside the **Game API** FastAPI `lifespan` on startup/reload.
+- Can also be run manually after editing static assets:
+
+```bash
+uv run --no-sync python scripts/stamp_cache.py
+```
+
+`cache_control_middleware` in `src/game/api.py` enforces two complementary caching rules:
+
+- **HTML routes** (`/` and `*.html`): `Cache-Control: no-cache, no-store, must-revalidate` and `Pragma: no-cache` so clients always fetch the latest hashed asset URLs.
+- **Hashed static assets** (requests containing `?h=`): `Cache-Control: public, max-age=31536000, immutable`.
+
+## Environment Variables Reference
+
+The authoritative template and defaults live in [`.env.example`](../../.env.example). The table below summarizes operational usage across services without duplicating `.env.example` values:
+
+| Variable | Consumed By | Operational Purpose |
+| --- | --- | --- |
+| `MODEL_PATH` | **Embedding Service**, `scripts/precompute_embeddings.py` | Local filesystem path to `google/embeddinggemma-300M` weights (`local_files_only=True`) |
+| `CONFIG_PATH` | **Embedding Service** | Optional override for `configs/config.yaml` path |
+| `EMBEDDINGS_PATH` | **Embedding Service** | Directory containing paired `<lang>.meta.json` and `<lang>.f32` artifacts |
+| `REQUIRE_PRECOMPUTED_EMBEDDINGS` | **Embedding Service** | Set `true`/`1` to fail startup on missing or stale artifacts instead of falling back |
+| `EMBEDDING_SERVICE_URL` | **Game API** | Base URL for `EmbeddingClient` (default `http://localhost:8000`; Compose uses `http://embedding-service:8000`) |
+| `GAME_URL` | **Telegram Bot** | Public HTTPS URL opened by Telegram WebApp buttons (with optional `?seed=&lang=`) |
+| `TELEGRAM_BOT_TOKEN` | **Telegram Bot** | BotFather API token; required to start the bot |
+| `PROMETHEUS_USER` / `PROMETHEUS_PASSWORD` | **Game API**, Prometheus container | HTTP Basic Auth credentials protecting `GET /metrics` (Compose entrypoint writes `PROMETHEUS_PASSWORD` to `/prometheus/prom_password`) |
+| `HF_TOKEN` / `DOMAIN_NAME` | Deployment / model download | External deployment settings reserved in `.env.example` |
+
+## Monitoring and Health Checks
+
+- **Game API liveness**: `curl -f http://localhost:80/api/health` (returns `{"status": "ok"}`).
+- **Embedding Service readiness**: `curl -f http://localhost:8000/health` (runs a live `model.encode(["test"])` check and returns `200` or `503`).
+- **Authenticated metrics scrape**:
+
+```bash
+curl -u "${PROMETHEUS_USER}:${PROMETHEUS_PASSWORD}" http://localhost:80/metrics
+```
+
+- **Prometheus UI**: open `http://127.0.0.1:9090` on the Docker host (or via SSH port forwarding) to inspect scrape target health (`game-app:8080`, configured in [`configs/prometheus.yml`](../../configs/prometheus.yml)) and query `http_requests_total`, `http_request_duration_seconds`, `game_words_submitted_total`, and `game_errors_total`.
+
+## Routine Maintenance Commands
+
+- **Format, lint, and Markdown scan**: `make precommit` (runs `precommit.sh`: `ruff format`, `ruff check --fix`, `pymarkdown scan .`).
+- **Clean local caches**: `make clean`.
+- **Full CI verification checks**: see [`AGENTS.md`](../../AGENTS.md).

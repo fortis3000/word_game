@@ -10,6 +10,7 @@ Three decoupled services plus shared utilities and a vanilla Web UI:
 - **Embedding Service** (`src/embedding_service/`): FastAPI microservice (`main.py`, `models.py`) serving `/v1/embeddings`, `/v1/get_similarity`, and `/health` using a local `SentenceTransformer` model.
 - **Telegram Bot** (`src/telegram_bot/`): Launcher and inline PvP challenge/score bot (`__main__.py`, `message_manager.py`, `locales/`).
 - **Data, Shared & Utils**: Dictionary/config loading (`src/data/loader.py`, `configs/config.yaml`), pre-calculated embedding storage and offline generation (`src/data/embeddings.py`, `scripts/precompute_embeddings.py`), async HTTP client (`src/shared/embedding_client.py`), and structured JSON logging (`src/utils/logger.py`).
+- **Embedding Model Evaluation** (`src/evaluation/`, `scripts/evaluate_embeddings.py`): offline comparison of embedding models on the **Embedding Benchmark** (`benchmarks/embedding_quality/`), run by an operator with local model weights.
 - **Tests** (`tests/`, `e2e/`): unit and functional tests in `tests/`, browser tests in `e2e/`. The levels and the device checklist are described in `docs/testing.md`.
 
 ## Domain Language & Standards

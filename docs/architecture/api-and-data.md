@@ -53,7 +53,7 @@ The **Embedding Service** exposes OpenAI-compatible embeddings, pairwise cosine 
 
 ## Core Gameplay Constants and Rules
 
-Values are defined across `src/game/main.py` and `src/game/static/js/app.js`.
+Values are defined across `src/game/rules.py`, `src/game/main.py` and `src/game/static/js/app.js`.
 
 | Rule / Constant | Value | Authoritative Source |
 | --- | --- | --- |
@@ -61,9 +61,9 @@ Values are defined across `src/game/main.py` and `src/game/static/js/app.js`.
 | Initial **Lives** | `5` (`initial_lives=5`) | `WordManager.__init__` |
 | Base session duration | `120` seconds (`GAME_DURATION`) | `WordManager.GAME_DURATION` |
 | **Bonus Time** per cleared **Target Word** | `+2` seconds (`BONUS_TIME`) | `WordManager.BONUS_TIME` |
-| **Similarity Score** match threshold (runtime) | `0.6` (`WordGame.similarity_threshold`; overrides `WordManager.process_guess` default `0.5`) | `WordGame.__init__` / `WordManager.process_guess` |
+| **Similarity Score** match threshold (runtime) | `0.6` (default of `WordGame`; overrides `WordManager.process_guess` default `0.5`) | `SIMILARITY_THRESHOLD` in `src/game/rules.py` |
 | Maximum **Target Words** cleared per **Guess** | `3` (`max_remove=3`) | `WordManager.process_guess` |
-| Too-similar / on-screen rejection threshold | `score > 0.98` (raises `ValueError` -> HTTP `400`) | `WordManager.process_guess` |
+| Too-similar / on-screen rejection threshold | `score > 0.98` (raises `ValueError` -> HTTP `400`) | `TOO_SIMILAR_THRESHOLD` in `src/game/rules.py` |
 | Round score formula | `sum(int(score * 100))` across cleared words | `WordManager.process_guess` |
 | **Shuffle** score cost | `200` points (`COST = 200`) | `WordManager.shuffle_active_words` |
 | Client-side input validation (`isValidInput`) | At least one Unicode letter token with length `> 2` and `>= 2` unique lowercase letters | `src/game/static/js/app.js` |
@@ -79,6 +79,13 @@ Values are defined across `src/game/main.py` and `src/game/static/js/app.js`.
 - `data.default_dict`: fallback **Dictionary** path (`data/dicts/DE/nouns/top2000.csv`) used by the CLI demo in `src/game/main.py` and when `data.languages` is empty.
 - `data.embeddings_path`: default directory for **Pre-Calculated Embeddings** (`data/processed/embeddings`).
 - `embeddings`: declares logical `model_name` (`google/embeddinggemma-300M`), `dimension` (`768`), `dtype` (`float32`), and `normalize` (`true`).
+- `embedding_evaluation`: settings of the offline model comparison. Unknown keys are rejected.
+  - `datasets`: benchmark CSV per language; must cover the same languages as `data.languages`.
+  - `output_dir`: report directory.
+  - `seed`: seed for boards, bootstrap and the guesses used to measure latency.
+  - `bootstrap_samples`, `latency_samples`: sample counts.
+  - `kpi_floors`: optional limits for macro KPIs, each between 0 and 1: `min_ordering_score`, `min_board_hit_rate`, `min_clear_rate`, `max_false_clear_rate`.
+  - `candidates`: models to compare, each with `model_name`, `model_path` and `dimension`. Names must be unique and may not be absolute paths.
 
 ### Language Dictionaries (`data/dicts/`)
 
@@ -110,6 +117,69 @@ Defined and validated in pure Python by `src/data/embeddings.py` (`FORMAT_VERSIO
 2. **`<lang>.f32`**:
    - Raw contiguous little-endian IEEE-754 `float32` binary matrix of exact byte length `len(words) * embedding_dim * 4`.
    - Every vector must be finite and unit-length (`abs(norm - 1.0) <= 1e-3`) so cosine similarity equals the dot product.
+
+### Embedding Benchmark (`benchmarks/embedding_quality/`)
+
+One UTF-8 CSV per language, `<lang>.csv`, tracked in Git and validated by `src/evaluation/dataset.py`. The labels are first-party judgments written for this project. They are not human-rated survey data.
+
+```csv
+target,guess,relation,topic
+sea,ocean,close,nature
+sea,wave,related,nature
+```
+
+- `target`: an exact **Dictionary** string, with case and German article. Each target has one topic.
+- `guess`: trimmed and lowercased, as the **Game API** sends it, with more than 2 letters.
+- `relation`: one of the labels below.
+- `topic`: groups targets, so that boards can use words from other topics.
+
+| `relation` | Meaning | Expected game behavior |
+| --- | --- | --- |
+| `close` | Synonym or near-synonym | Clears the **Target Word** |
+| `related` | Same topic or a clear association | Either outcome is acceptable |
+| `unrelated` | No meaningful link | Does not clear |
+| `lookalike` | Similar spelling, unrelated meaning | Does not clear |
+| `same_word` | The **Target Word** itself, lowercased and without a German article | Rejected as too similar |
+
+A malformed file stops the run with the file and line number. Targets missing from the **Dictionary** only cause a warning and are listed in the report. Minimum sizes are checked by `tests/evaluation/test_shipped_benchmark.py`.
+
+### Evaluation KPIs
+
+Computed by `src/evaluation/kpis.py`. "Negative" means `unrelated` plus `lookalike`. `T` and `R` are the match threshold and the too-similar limit from [Core Gameplay Constants](#core-gameplay-constants-and-rules). Score-based KPIs are reported per language and as an unweighted mean over languages (*macro*).
+
+| KPI | Role | Definition |
+| --- | --- | --- |
+| **Ordering Score** | Primary, decides ranking | Mean of ROC-AUC(`close` over `related`) and ROC-AUC(`related` over negative); ties count 0.5 |
+| Board Hit Rate | Guardrail | Share of `close` and `related` rows whose target scores strictly highest on a 5-word board |
+| Clear Rate | Gameplay at `T` | Share of `close` rows with `T <= score <= R` |
+| False Clear Rate | Gameplay at `T` | Share of negative rows with `score >= T`; also reported for `lookalike` alone |
+| Related Clear Rate | Informational | Share of `related` rows with `T <= score <= R` |
+| Too-Similar Error Rate | Informational | Share of `close` and `related` rows with `score > R` |
+| Same-Word Rejection Rate | Informational | Share of `same_word` rows with `score > R` |
+| Suggested Threshold | Informational | Lowest threshold from `0.00` to `R`, in steps of `0.01`, with the best macro balanced accuracy, `(Clear Rate + 1 - False Clear Rate) / 2` |
+| Guess Latency | Informational | p50 and p95 milliseconds to encode one guess on CPU, after warm-up |
+| Load Time, Disk Size | Informational | Seconds to load the model; bytes on disk, or `null` when the path is not a directory |
+
+A board holds the intended target and 4 targets from other topics that are not labeled `close`, `related` or `same_word` for the guess. All models see the same boards.
+
+Each candidate gets a verdict from a paired bootstrap that resamples rows within each language and relation (`src/evaluation/compare.py`). The first matching rule applies:
+
+1. `regression`: in any language, the 95% confidence interval of the difference in Ordering Score or Board Hit Rate lies entirely below 0.
+2. `improvement`: the interval for the macro Ordering Score lies entirely above 0.
+3. `no_clear_difference`: anything else.
+
+KPI floors are checked for every model, including the baseline, and do not affect the verdict.
+
+### Evaluation Reports (`reports/embedding_evaluation/`)
+
+Each completed run writes `<UTC timestamp>.json` and `<UTC timestamp>.md`, for example `20261227T180000Z.json`. The schema is `EvaluationReport` in `src/evaluation/report.py` (`FORMAT_VERSION = 1`):
+
+- Run: `created_at`, `seed`, `bootstrap_samples`, `match_threshold`, `too_similar_threshold`, `kpi_floors` (`null` when not configured) and `environment`.
+- `datasets`: path, SHA-256, rows per relation and `missing_targets` for each language.
+- `models`: the baseline first, then each candidate with its KPIs, `suggested_threshold`, `latency`, `load_seconds`, `disk_bytes`, `floors`, `comparison` (`null` for the baseline) and `rows`.
+- `rows`: every benchmark row with its score, board scores and `lost_comparisons`, the share of its Ordering Score comparisons that the row loses. The Markdown lists the 10 worst rows per model and language by this value.
+
+Reports name models by `model_name` and contain no absolute local paths. With the same vectors, benchmark and config, only `created_at`, `latency`, `load_seconds` and `environment` can differ between runs.
 
 ## Prometheus Metrics Catalog (`src/game/metrics.py`)
 

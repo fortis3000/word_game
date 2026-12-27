@@ -1,4 +1,4 @@
-.PHONY: precommit test test-embedding test-e2e install-e2e-browsers serve-fake clean precompute-embeddings mutation-test
+.PHONY: precommit test test-embedding test-e2e install-e2e-browsers serve-fake clean precompute-embeddings evaluate-embeddings mutation-test
 
 # Local precommit
 precommit:
@@ -7,6 +7,10 @@ precommit:
 # Precompute dictionary embeddings offline
 precompute-embeddings:
 	uv run --extra embedding python scripts/precompute_embeddings.py
+
+# Compare embedding models on the Embedding Benchmark (needs local model weights)
+evaluate-embeddings:
+	uv run --extra embedding python scripts/evaluate_embeddings.py
 
 # Unit and functional tests with coverage, the same checks as ci.yml
 test:

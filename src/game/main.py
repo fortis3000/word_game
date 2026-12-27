@@ -7,6 +7,7 @@ from typing import Dict, List, Set, Tuple
 
 from pydantic import BaseModel
 
+from src.game.rules import SIMILARITY_THRESHOLD, TOO_SIMILAR_THRESHOLD
 from src.shared.embedding_client import EmbeddingClient
 from src.utils.logger import get_logger
 from src.data.loader import load_words, load_config
@@ -158,7 +159,7 @@ class WordManager:
         round_score = 0
         # Re-apply similarity check in main.py
         for word_id, score in word_scores:
-            if score > 0.98:
+            if score > TOO_SIMILAR_THRESHOLD:
                 logger.info(
                     f"Guess too similar (score: {score}) to '{self.all_words[word_id]}'. Rejected."
                 )
@@ -293,7 +294,7 @@ class WordGame:
         self,
         word_manager: WordManager,
         embedding_client: EmbeddingClient,
-        similarity_threshold: float = 0.6,
+        similarity_threshold: float = SIMILARITY_THRESHOLD,
     ):
         self.manager = word_manager
         self.embedding_client = embedding_client

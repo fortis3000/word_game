@@ -11,6 +11,7 @@ This directory is the Single Source of Truth (SSOT) for durable architectural de
 | [0003](0003-vanilla-js-web-app-and-cache-stamping.md) | Buildless Vanilla JS Web UI with MD5 Cache Stamping | Accepted | 2026-12-27 |
 | [0004](0004-offline-precalculated-dictionary-embeddings.md) | Offline Pre-Calculated Dictionary Embeddings in Embedding Service | Accepted | 2026-12-27 |
 | [0005](0005-in-memory-game-sessions-and-bounded-metrics.md) | In-Memory Game Sessions and Bounded-Cardinality Prometheus Metrics | Accepted | 2026-12-27 |
+| [0006](0006-offline-embedding-model-evaluation.md) | Offline Embedding Model Evaluation on a First-Party Benchmark | Accepted | 2026-12-27 |
 
 ## Lifecycle and Governance
 

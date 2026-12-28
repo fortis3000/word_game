@@ -1,4 +1,4 @@
-.PHONY: precommit test test-embedding test-e2e install-e2e-browsers serve-fake clean precompute-embeddings evaluate-embeddings mutation-test
+.PHONY: precommit test test-embedding test-e2e install-e2e-browsers serve-fake clean precompute-embeddings evaluate-embeddings mutation-test deploy check-images
 
 # Local precommit
 precommit:
@@ -46,6 +46,21 @@ test-e2e-%:
 # Game with the fake Embedding Service on 0.0.0.0:8080, for a phone on the same network
 serve-fake:
 	uv run --no-sync python -m e2e.serve
+
+# Build and start the stack, then remove what the new build replaced. A failed step stops make,
+# so the cleanup only runs when every service is up. Volumes and tagged images are never removed.
+COMPOSE = docker compose -f docker/docker-compose.yaml
+
+deploy:
+	$(COMPOSE) build
+	$(COMPOSE) up -d --wait
+	docker image prune -f
+	docker builder prune -f --filter until=24h
+	docker system df
+
+# Build all images and check their contents (needs Docker, no .env)
+check-images:
+	./docker/check_images.sh
 
 # Clean cache and build artifacts
 clean:

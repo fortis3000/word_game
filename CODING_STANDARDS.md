@@ -29,11 +29,19 @@ Project-specific engineering rules for `word_game` beyond what Ruff and PyMarkdo
 - Do not change the configured embedding model without an evaluation report from `make evaluate-embeddings` that compares the new model with the current one.
 - Never hardcode secrets, tokens, or machine-local absolute paths that break inside Docker containers or isolated Workspaces.
 
+## Containers
+
+The reasons are in [ADR-0008](docs/adr/0008-bounded-disk-usage-on-a-single-server.md).
+
+- Every service in `docker/docker-compose.yaml` has a log size limit.
+- Dockerfiles install dependencies from `uv.lock` before copying code, and do not use cache mounts.
+- PyTorch on Linux stays CPU-only.
+
 ## Testing
 
 `docs/testing.md` is the guide; these are the binding rules.
 
-- Four levels, each with one home: **unit** (`tests/<component>/`, mirroring `src/` and `scripts/`, with `tests/evaluation/` covering both `src/evaluation/` and `scripts/evaluate_embeddings.py`, plus repository documentation checks under `tests/docs/`), **functional** (`tests/functional/`, HTTP journeys through the assembled **Game API**), **browser** (`e2e/`, player journeys in the Web UI), and **device** (the checklist in `docs/testing.md`).
+- Four levels, each with one home: **unit** (`tests/<component>/`, mirroring `src/` and `scripts/`, with `tests/evaluation/` covering both `src/evaluation/` and `scripts/evaluate_embeddings.py`, plus repository documentation checks under `tests/docs/` and checks of `docker/` and the deployment target under `tests/docker/`), **functional** (`tests/functional/`, HTTP journeys through the assembled **Game API**), **browser** (`e2e/`, player journeys in the Web UI), and **device** (the checklist in `docs/testing.md`).
 - Test a behavior at the lowest level that can prove it. Higher levels cover the wiring and do not repeat rule permutations.
 - Test observable behavior at public seams (`WordManager`, `WordGame`, FastAPI routes via `TestClient`, `EmbeddingClient`, `MessageManager`) rather than private helpers.
 - Functional and browser tests replace only the **Embedding Service**, with the single fake in `tests/support/fake_embedding.py`. Unit tests mock `EmbeddingClient` and `SentenceTransformer` at service boundaries, so no test needs model weights, `data/`, secrets, or internet access.

@@ -30,3 +30,4 @@ This directory holds per-work-item specifications (`outcome-spec.md` and `design
 | `gh-51` | Test Suite Design | Active | [Outcome Spec](gh-51-design-test-suite-for-the-projec/outcome-spec.md), [Design Plan](gh-51-design-test-suite-for-the-projec/design-plan.md) |
 | `gh-52` | Mutation Testing for the Core Game Rules | Active | [Outcome Spec](gh-52-add-mutation-testing/outcome-spec.md), [Design Plan](gh-52-add-mutation-testing/design-plan.md) |
 | `gh-56` | Embedding Model Quality Evaluation | Active | [Outcome Spec](gh-56-automated-quality-checks-for-emb/outcome-spec.md), [Design Plan](gh-56-automated-quality-checks-for-emb/design-plan.md) |
+| `gh-60` | Bounded Disk Usage on the Server | Active | [Outcome Spec](gh-60-optimize-hard-drive-space-consum/outcome-spec.md), [Design Plan](gh-60-optimize-hard-drive-space-consum/design-plan.md) |

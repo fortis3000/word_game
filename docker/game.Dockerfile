@@ -1,16 +1,19 @@
 FROM python:3.13-slim
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 WORKDIR /app
+
+# Dependencies first, so that code changes reuse this layer. uv is only mounted, not copied.
 COPY pyproject.toml uv.lock ./
-COPY src/ /app/src/
+RUN --mount=from=ghcr.io/astral-sh/uv:0.13.5,source=/uv,target=/bin/uv \
+    uv sync --locked --no-dev --no-cache --extra game
+ENV PATH="/app/.venv/bin:$PATH"
+
 COPY configs/ /app/configs/
 COPY scripts/ /app/scripts/
-
-RUN uv venv && . .venv/bin/activate && uv sync --extra game
+COPY src/ /app/src/
 
 # Stamp cache-busting hashes into index.html
-RUN .venv/bin/python scripts/stamp_cache.py
+RUN python scripts/stamp_cache.py
 
 # Expose port
 EXPOSE 8001

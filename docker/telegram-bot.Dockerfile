@@ -1,9 +1,12 @@
 FROM python:3.13-slim
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
-COPY src/ /app/src/
-COPY configs/ /app/configs/
 
-RUN uv venv && . .venv/bin/activate && uv sync --extra telegram
+# Dependencies first, so that code changes reuse this layer. uv is only mounted, not copied.
+COPY pyproject.toml uv.lock ./
+RUN --mount=from=ghcr.io/astral-sh/uv:0.13.5,source=/uv,target=/bin/uv \
+    uv sync --locked --no-dev --no-cache --extra telegram
+ENV PATH="/app/.venv/bin:$PATH"
+
+COPY configs/ /app/configs/
+COPY src/ /app/src/

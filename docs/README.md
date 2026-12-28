@@ -13,7 +13,7 @@ Welcome to the canonical documentation for the **Word Similarity Game** (`verbot
 
 ### Operations (`docs/operations/`)
 
-- [Development & Deployment Runbook](operations/development-and-deployment.md) — Local `uv` development, Docker Compose deployment, offline embedding precomputation, embedding model evaluation, static asset cache stamping, environment variables, and Prometheus inspection.
+- [Development & Deployment Runbook](operations/development-and-deployment.md) — Local `uv` development, Docker Compose deployment, offline embedding precomputation, embedding model evaluation, static asset cache stamping, environment variables, Prometheus inspection, and disk usage.
 
 ### Testing (`docs/`)
 
@@ -21,7 +21,7 @@ Welcome to the canonical documentation for the **Word Similarity Game** (`verbot
 
 ### Architectural Decisions (`docs/adr/`)
 
-- [ADR Index & Lifecycle](adr/README.md) — Immutable log of accepted architectural decisions (`0001`–`0007`) and supersession rules.
+- [ADR Index & Lifecycle](adr/README.md) — Immutable log of accepted architectural decisions (`0001`–`0008`) and supersession rules.
 - [ADR Template](adr/template.md) — Lightweight MADR template for new architectural decisions.
 
 ### Future Development Specifications (`docs/specs/`)

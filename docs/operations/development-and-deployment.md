@@ -1,6 +1,6 @@
 # Development and Deployment Runbook
 
-This document is the Single Source of Truth (SSOT) for local setup, running services directly or via Docker Compose, offline **Pre-Calculated Embeddings** generation, embedding model evaluation, static asset cache stamping, operational environment configuration, and Prometheus monitoring. For CI verification commands see [`AGENTS.md`](../../AGENTS.md); for HTTP schemas and data formats see [API, Data & Metrics Reference](../architecture/api-and-data.md).
+This document is the Single Source of Truth (SSOT) for local setup, running services directly or via Docker Compose, offline **Pre-Calculated Embeddings** generation, embedding model evaluation, static asset cache stamping, operational environment configuration, Prometheus monitoring, and disk usage. For CI verification commands see [`AGENTS.md`](../../AGENTS.md); for HTTP schemas and data formats see [API, Data & Metrics Reference](../architecture/api-and-data.md).
 
 ## Prerequisites and Dependency Setup
 
@@ -50,11 +50,32 @@ Note that running `src/game/api.py` directly (`uv run --extra game python -m src
 1. Copy [`.env.example`](../../.env.example) to `.env` at the repository root and set required secrets (`TELEGRAM_BOT_TOKEN`, `PROMETHEUS_PASSWORD`, and optionally `HF_TOKEN`).
 2. Place the local `google/embeddinggemma-300M` model directory at `models/embeddinggemma300/`.
 3. Precompute dictionary embeddings (recommended before startup; see below).
-4. Start the stack using [`docker/docker-compose.yaml`](../../docker/docker-compose.yaml):
+4. Build and start the stack defined in [`docker/docker-compose.yaml`](../../docker/docker-compose.yaml):
 
 ```bash
-docker compose -f docker/docker-compose.yaml up --build
+make deploy
 ```
+
+`make deploy` is also the command for every later deployment. It works in this order and stops at the first error:
+
+1. Build the images.
+2. Start the stack in the background and wait until all services are running and the **Embedding Service** is healthy.
+3. Remove untagged images and build cache that was not used for 24 hours, then print Docker's disk usage.
+
+If a step fails, nothing is removed. Only the **Embedding Service** has a health check, so a **Telegram Bot** that crashes shortly after starting can go unnoticed. Check the services and their logs with:
+
+```bash
+docker compose -f docker/docker-compose.yaml ps
+docker compose -f docker/docker-compose.yaml logs --tail 50
+```
+
+Running Compose directly still works, but skips the cleanup.
+
+**What gets installed**: each image installs the locked versions of its one runtime extra (`embedding`, `game` or `telegram`). The `lint`, `test`, `e2e` and `mutation` extras never reach the server. The server itself needs only Git, Make and Docker with Compose, so do not run `uv sync` there.
+
+**No automatic restart**: no service sets a Compose `restart` policy. After a server reboot or a crash, start the stack again with `docker compose -f docker/docker-compose.yaml up -d`.
+
+**Rollback**: check out the previous commit and run `make deploy` again. The old images are already removed, but the dependency layer is reused if the dependencies did not change and it is still in the build cache.
 
 Exposed host endpoints under the default Compose file:
 
@@ -85,7 +106,7 @@ After each deployment, play one **Live Duel** through the public HTTPS address.
 
 ### Generating Artifacts
 
-Run the CLI directly or via the `Makefile` shortcut:
+Run this on a development machine, not on the server. It installs PyTorch into a local `.venv`, which would take up space next to the copy in the image. Run the CLI directly or via the `Makefile` shortcut:
 
 ```bash
 # Using the Makefile target (uses MODEL_PATH env var or config model_name)
@@ -107,6 +128,16 @@ Key CLI flags in `scripts/precompute_embeddings.py`:
 | `--lang` | All configured languages | Repeatable or comma-separated subset (for example `--lang en,de`) |
 | `--batch-size` | `64` | Number of words per `model.encode()` batch |
 | `--force` | `false` | Recompute even when the existing artifact matches the source CSV `dict_sha256` |
+
+Then copy the artifacts to the server and restart the **Embedding Service**. Both machines need the same **Dictionary** files, or the artifacts count as stale.
+
+```bash
+# On the development machine, from the repository root
+rsync -av data/processed/embeddings/ <server>:<repository>/data/processed/embeddings/
+
+# On the server
+docker compose -f docker/docker-compose.yaml restart embedding-service
+```
 
 ### Freshness and Failure Modes
 
@@ -169,8 +200,8 @@ Commit both report files when they support a decision.
 2. Change `model_name` and `dimension` under `embeddings` in [`configs/config.yaml`](../../configs/config.yaml), and remove the model from `candidates`.
 3. Point `MODEL_PATH` at the new weights. For Docker Compose, also change the model mount in [`docker/docker-compose.yaml`](../../docker/docker-compose.yaml).
 4. Review the match threshold in `src/game/rules.py` against the Suggested Threshold. An `improvement` verdict does not mean that the model works at the current value. A change alters gameplay and needs its own review.
-5. Run `make precompute-embeddings`. Existing **Pre-Calculated Embeddings** belong to the old model, and the **Embedding Service** refuses to start with them.
-6. Rebuild and restart the **Embedding Service**, whose image contains `configs/`, then check `GET /health`.
+5. Run `make precompute-embeddings` and [copy the result to the server](#generating-artifacts). Existing **Pre-Calculated Embeddings** belong to the old model, and the **Embedding Service** refuses to start with them.
+6. Run `make deploy`, because the **Embedding Service** image contains `configs/`. Then check `GET /health`.
 
 ## Static Asset Cache Stamping and Cache Headers
 
@@ -215,6 +246,50 @@ curl -u "${PROMETHEUS_USER}:${PROMETHEUS_PASSWORD}" http://localhost:80/metrics
 ```
 
 - **Prometheus UI**: open `http://127.0.0.1:9090` on the Docker host (or via SSH port forwarding) to inspect scrape target health (`game-app:8080`, configured in [`configs/prometheus.yml`](../../configs/prometheus.yml)) and query `http_requests_total`, `http_request_duration_seconds`, `game_words_submitted_total`, `game_errors_total`, and `game_duels_total`.
+
+## Disk Usage
+
+The server has a 40 GB SSD. The reasons for the limits are in [ADR-0008](../adr/0008-bounded-disk-usage-on-a-single-server.md).
+
+### What Uses Space
+
+Start with an overview:
+
+```bash
+df -h /
+docker system df
+```
+
+| Item | Measure | Limit or cleanup |
+| --- | --- | --- |
+| Container logs | `sudo du -sh /var/lib/docker/containers` | At most 50 MB per container, 200 MB in total, set in `docker/docker-compose.yaml` |
+| Prometheus data | `docker system df -v` (volume `prometheus_data`) | 15 days or 1 GB, whichever comes first, set in `docker/docker-compose.yaml` |
+| Images | `docker image ls` | `make deploy` removes replaced images |
+| Build cache | `docker builder du` | `make deploy` removes what was not used for 24 hours. To remove all of it: `docker builder prune -af` |
+| System logs | `journalctl --disk-usage` | Set `SystemMaxUse=200M` in `/etc/systemd/journald.conf`, then `sudo systemctl restart systemd-journald` |
+| Reverse proxy logs | `sudo du -sh /var/log/*` | Check that `logrotate` or the proxy itself rotates them |
+| Leftover Python environment | `du -sh .venv` | Not needed on the server: `rm -rf .venv` |
+| `uv` cache | `du -sh ~/.cache/uv` | Not needed on the server: `uv cache clean` |
+| Model files | `du -sh models/* models/*/.git` | Delete evaluated candidates that are no longer needed, and a `.git` directory inside a model folder. Keep the files of the model in use |
+
+**Never run** `docker compose down -v` or `docker system prune --volumes`. Both can delete the Prometheus history.
+
+### First Deployment with These Limits
+
+1. Record the output of `df -h /` and `docker system df`.
+2. Save old container logs if you still need them. The first deployment recreates every container, which **permanently deletes its current logs** and ends running **Live Duels**.
+3. If the disk is nearly full, make room for a complete new set of images. Neither command affects running containers:
+
+```bash
+docker image prune -f
+docker builder prune -af
+```
+
+4. Run `make deploy`.
+5. Check `GET /health` of the **Embedding Service** and play one game in each language, because its image now installs the locked package versions.
+6. Record both outputs again and compare.
+
+After the next change that only touches code, the build output should show the dependency step as `CACHED`.
 
 ## Routine Maintenance Commands
 

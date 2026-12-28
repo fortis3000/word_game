@@ -1,19 +1,22 @@
 FROM python:3.13-slim
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
-
-# Install system dependencies including curl for healthcheck
-RUN apt-get update && apt-get install -y curl git && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
-COPY src/ /app/src/
-COPY configs/ /app/configs/
 
-RUN uv venv && . .venv/bin/activate && uv pip install -e .[embedding] --torch-backend cpu
+# Dependencies first, so that code changes reuse this layer. uv is only mounted, and git (needed
+# for the pinned transformers commit) is removed in the same step, so neither stays in the image.
+COPY pyproject.toml uv.lock ./
+RUN --mount=from=ghcr.io/astral-sh/uv:0.13.5,source=/uv,target=/bin/uv \
+    apt-get update && apt-get install -y --no-install-recommends git \
+    && uv sync --locked --no-dev --no-cache --extra embedding \
+    && apt-get purge -y --auto-remove git && rm -rf /var/lib/apt/lists/*
+ENV PATH="/app/.venv/bin:$PATH"
+
+COPY configs/ /app/configs/
+COPY src/ /app/src/
 
 # Expose the port
 EXPOSE 8000
 
-# Add healthcheck
+# urlopen raises on error responses and failed connections, so the command exits with 1
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD curl -f http://localhost:8000/health
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]

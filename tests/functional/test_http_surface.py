@@ -79,10 +79,32 @@ def test_html_is_always_revalidated(client, path):
 
 
 @pytest.mark.parametrize(
-    "path", ["/css/style.css", "/js/app.js", "/js/duel.js", "/js/translations.js"]
+    "path",
+    [
+        "/css/theme.css",
+        "/css/style.css",
+        "/js/theme.js",
+        "/js/app.js",
+        "/js/duel.js",
+        "/js/translations.js",
+    ],
 )
 def test_hashed_assets_are_cached_for_a_year(client, path):
     response = client.get(f"{path}?h=0123abcd")
 
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/workbench",
+        "/workbench/",
+        "/workbench/workbench.js",
+        "/tools/theme_workbench/index.html",
+        "/theme_workbench/index.html",
+    ],
+)
+def test_the_theme_workbench_is_not_served(client, path):
+    assert client.get(path).status_code == 404

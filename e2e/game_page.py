@@ -20,6 +20,7 @@ class GamePage:
         self.timer = page.locator("#time-remaining")
         self.shuffle_button = page.locator("#shuffle-btn")
         self.warning_toast = page.locator(".toast.warning")
+        self.miss_icon = page.locator(".miss-icon")
 
     def advance(self, seconds: float) -> None:
         """Move the browser clock forward, firing the timers that fall due."""

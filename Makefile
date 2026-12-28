@@ -1,4 +1,4 @@
-.PHONY: precommit test test-embedding test-e2e install-e2e-browsers serve-fake clean precompute-embeddings evaluate-embeddings mutation-test deploy check-images
+.PHONY: precommit test test-embedding test-e2e install-e2e-browsers serve-fake theme-workbench clean precompute-embeddings evaluate-embeddings mutation-test deploy check-images
 
 # Local precommit
 precommit:
@@ -46,6 +46,13 @@ test-e2e-%:
 # Game with the fake Embedding Service on 0.0.0.0:8080, for a phone on the same network
 serve-fake:
 	uv run --no-sync python -m e2e.serve
+
+# Theme Workbench: try colors and fonts on the real Web UI (docs/theme.md)
+# From a phone on the same network: make theme-workbench WORKBENCH_HOST=0.0.0.0
+WORKBENCH_HOST ?= 127.0.0.1
+
+theme-workbench:
+	uv run --no-sync python -m tools.theme_workbench.serve --host $(WORKBENCH_HOST)
 
 # Build and start the stack, then remove what the new build replaced. A failed step stops make,
 # so the cleanup only runs when every service is up. Volumes and tagged images are never removed.

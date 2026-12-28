@@ -6,11 +6,12 @@ Guidance for coding agents and **Software Factory** automated **Runs** working i
 
 Three decoupled services plus shared utilities and a vanilla Web UI:
 
-- **Game API & Web UI** (`src/game/`): FastAPI app (`api.py`), core game engine (`main.py`: `WordManager`, `WordGame`, `GameState`), **Live Duel** engine (`duel.py`), its **Perk** rules (`perks.py`) and its WebSocket transport (`duel_socket.py`), Prometheus instrumentation (`metrics.py`), and static frontend (`static/index.html`, `static/js/app.js`, `static/js/duel.js`, `static/js/translations.js`, `static/css/style.css`). Startup lifespan runs `scripts/stamp_cache.py` to hash static assets.
+- **Game API & Web UI** (`src/game/`): FastAPI app (`api.py`), core game engine (`main.py`: `WordManager`, `WordGame`, `GameState`), **Live Duel** engine (`duel.py`), its **Perk** rules (`perks.py`) and its WebSocket transport (`duel_socket.py`), Prometheus instrumentation (`metrics.py`), and static frontend (`static/index.html`, `static/js/theme.js`, `static/js/app.js`, `static/js/duel.js`, `static/js/translations.js`, `static/css/theme.css`, `static/css/style.css`). Startup lifespan runs `scripts/stamp_cache.py` to hash static assets.
 - **Embedding Service** (`src/embedding_service/`): FastAPI microservice (`main.py`, `models.py`) serving `/v1/embeddings`, `/v1/get_similarity`, and `/health` using a local `SentenceTransformer` model.
 - **Telegram Bot** (`src/telegram_bot/`): Launcher and inline PvP challenge/score bot (`__main__.py`, `message_manager.py`, `locales/`).
 - **Data, Shared & Utils**: Dictionary/config loading (`src/data/loader.py`, `configs/config.yaml`), pre-calculated embedding storage and offline generation (`src/data/embeddings.py`, `scripts/precompute_embeddings.py`), async HTTP client (`src/shared/embedding_client.py`), and structured JSON logging (`src/utils/logger.py`).
 - **Embedding Model Evaluation** (`src/evaluation/`, `scripts/evaluate_embeddings.py`): offline comparison of embedding models on the **Embedding Benchmark** (`benchmarks/embedding_quality/`), run by an operator with local model weights.
+- **Theme Workbench** (`tools/theme_workbench/`): local page to preview, edit, and export the **Theme** on the real Web UI (`make theme-workbench`). Never served in production. See `docs/theme.md`.
 - **Tests** (`tests/`, `e2e/`): unit and functional tests in `tests/`, browser tests in `e2e/`. The levels and the device checklist are described in `docs/testing.md`.
 
 ## Domain Language & Standards

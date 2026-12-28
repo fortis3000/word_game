@@ -32,3 +32,4 @@ This directory holds per-work-item specifications (`outcome-spec.md` and `design
 | `gh-56` | Embedding Model Quality Evaluation | Active | [Outcome Spec](gh-56-automated-quality-checks-for-emb/outcome-spec.md), [Design Plan](gh-56-automated-quality-checks-for-emb/design-plan.md) |
 | `gh-57` | Perks for Live Duels | Active | [Outcome Spec](gh-57-add-perks-for-pvp/outcome-spec.md), [Design Plan](gh-57-add-perks-for-pvp/design-plan.md) |
 | `gh-60` | Bounded Disk Usage on the Server | Active | [Outcome Spec](gh-60-optimize-hard-drive-space-consum/outcome-spec.md), [Design Plan](gh-60-optimize-hard-drive-space-consum/design-plan.md) |
+| `gh-63` | Beige Theme and Theme Workbench | Active | [Outcome Spec](gh-63-beige-color-theme-for-the-ui/outcome-spec.md), [Design Plan](gh-63-beige-color-theme-for-the-ui/design-plan.md) |

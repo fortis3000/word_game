@@ -15,13 +15,14 @@ Welcome to the canonical documentation for the **Word Similarity Game** (`verbot
 
 - [Development & Deployment Runbook](operations/development-and-deployment.md) — Local `uv` development, Docker Compose deployment, offline embedding precomputation, embedding model evaluation, static asset cache stamping, environment variables, Prometheus inspection, and disk usage.
 
-### Testing (`docs/`)
+### Testing and Theme (`docs/`)
 
 - [Testing Guide](testing.md) — Test levels, commands, browser profiles and the device checklist.
+- [Theme Guide](theme.md) — Colors, fonts, light and dark, the **Theme Workbench**, contrast rules and graphics.
 
 ### Architectural Decisions (`docs/adr/`)
 
-- [ADR Index & Lifecycle](adr/README.md) — Immutable log of accepted architectural decisions (`0001`–`0009`) and supersession rules.
+- [ADR Index & Lifecycle](adr/README.md) — Immutable log of accepted architectural decisions (`0001`–`0010`) and supersession rules.
 - [ADR Template](adr/template.md) — Lightweight MADR template for new architectural decisions.
 
 ### Future Development Specifications (`docs/specs/`)
@@ -55,6 +56,7 @@ Every knowledge domain in this repository has exactly one authoritative owner. O
 | HTTP endpoints, constants, data schemas & metrics | [`docs/architecture/api-and-data.md`](architecture/api-and-data.md) | Verified against FastAPI routes in CI |
 | Local dev, Docker, precompute, cache stamping & ops | [`docs/operations/development-and-deployment.md`](operations/development-and-deployment.md) | References config/env files instead of copying |
 | Test levels, test commands & device checklist | [`docs/testing.md`](testing.md) | Binding rules live in `CODING_STANDARDS.md` |
+| **Theme** tokens, contrast rules & graphics | [`docs/theme.md`](theme.md) | Values live in `theme.css`, `presets.json` and `contrast_pairs.json` |
 | Dictionary paths & embedding model parameters | [`configs/config.yaml`](../configs/config.yaml) | Loaded by `src/data/loader.py` |
 | **Embedding Benchmark** data | [`benchmarks/embedding_quality/`](../benchmarks/embedding_quality) | First-party labels, reviewed in pull requests |
 | Evaluation KPI & verdict definitions | [`docs/architecture/api-and-data.md`](architecture/api-and-data.md#evaluation-kpis) | Computed by `src/evaluation/` |
@@ -80,5 +82,6 @@ Every knowledge domain in this repository has exactly one authoritative owner. O
 2. **Changed service boundaries, containers, Compose wiring, or major components**: update [C4 & Deployment Architecture](architecture/c4.md) and [Development & Deployment Runbook](operations/development-and-deployment.md).
 3. **Changed gameplay rules, PvP sharing flow, or offline embedding pipeline**: update [Business Process Diagrams](architecture/business-process.md) and [Call Diagrams](architecture/call-diagrams.md).
 4. **Made a durable architectural trade-off**: add a new sequential ADR in `docs/adr/` using [ADR Template](adr/template.md) and register it in [ADR Index](adr/README.md).
-5. **Introduced a new domain term**: add it once in [`GLOSSARY.md`](../GLOSSARY.md) and use it consistently.
-6. **Before opening a PR**: run `uv run --no-sync pymarkdown scan .` and `uv run --no-sync python -m pytest -v tests/docs/test_docs_integrity.py` (included in the standard CI test suite).
+5. **Changed colors, fonts, icons, or the Theme Workbench**: follow and update the [Theme Guide](theme.md).
+6. **Introduced a new domain term**: add it once in [`GLOSSARY.md`](../GLOSSARY.md) and use it consistently.
+7. **Before opening a PR**: run `uv run --no-sync pymarkdown scan .` and `uv run --no-sync python -m pytest -v tests/docs/test_docs_integrity.py` (included in the standard CI test suite).

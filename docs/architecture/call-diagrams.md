@@ -34,7 +34,7 @@ sequenceDiagram
     rect rgb(240, 252, 240)
         Note over GameUvicorn,Client: Game API Lifespan Startup
         GameUvicorn->>Stamp: stamp_cache.main()
-        Stamp->>Stamp: Compute 8-char MD5 for style.css, app.js, duel.js, translations.js and update index.html
+        Stamp->>Stamp: Compute 8-char MD5 for theme.css, style.css, theme.js, app.js, duel.js, translations.js and update index.html
         GameUvicorn->>GM: GameManager()
         GM->>Loader: load_config("configs/config.yaml")
         loop For each configured language (en, de, ru)

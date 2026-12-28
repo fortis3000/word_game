@@ -84,6 +84,14 @@ _Avoid_: Model server, AI backend
 The FastAPI service (`src/game/api.py`) managing **Game Sessions**, exposing Prometheus `/metrics`, and serving the vanilla JS/CSS Web UI.
 _Avoid_: Web server, game backend
 
+**Theme**:
+The colors, fonts, and base text size of the Web UI, defined once with a light and a dark variant.
+_Avoid_: skin, style, color scheme
+
+**Theme Workbench**:
+The local developer page for previewing and editing a **Theme** on the real Web UI and exporting it.
+_Avoid_: playground, theme editor, design tool
+
 **Telegram Bot**:
 The Telegram interface (`src/telegram_bot/`) that opens the Web App via `/start`, forwards `<seed>_<lang>` deep links, and serves inline **PvP Challenge** and score-sharing cards.
 _Avoid_: Chat client, bot service

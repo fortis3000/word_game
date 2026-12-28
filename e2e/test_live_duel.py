@@ -104,7 +104,7 @@ def test_leaving_needs_confirmation_and_gives_the_opponent_the_win(start_duel):
     first.page.locator("#duel-leave-confirm-btn").click()
 
     expect(first.page.locator("#duel-result-title")).to_have_text("You lost")
-    expect(second.page.locator("#duel-result-title")).to_have_text("You won! 🏆")
+    expect(second.page.locator("#duel-result-title")).to_have_text("You won!")
 
 
 def test_reloading_returns_to_the_same_seat(start_duel):
@@ -220,6 +220,8 @@ def test_blocked_and_gold_words_are_marked_without_redrawing(start_duel, set_per
     new_words = second.page.locator(".word-item.new-word").all_text_contents()
     gold = second.page.locator(".word-item.gold-word")
     expect(gold).to_have_text(new_words)
+    expect(gold.locator(".gold-icon:visible")).to_have_count(len(new_words))
+    expect(second.page.locator(".word-item .icon:visible")).to_have_count(len(new_words))
     expect(first.page.locator(".word-item.gold-word")).to_have_count(0)
     submit(first, "matchthree")
     expect(first.score).to_have_text("270")
@@ -231,8 +233,9 @@ def test_blocked_and_gold_words_are_marked_without_redrawing(start_duel, set_per
     expect(blocked).to_have_count(1)
     expect(blocked).to_have_attribute("data-blocked", "30")
     expect(blocked).to_have_text(second.word_items.first.text_content())
-    icon = blocked.evaluate("(el) => getComputedStyle(el, '::before').content")
-    assert "🔒" in icon
+    expect(blocked.locator(".blocked-icon")).to_be_visible()
+    shown = blocked.evaluate("(el) => getComputedStyle(el, '::after').content")
+    assert "30" in shown
     second.advance(2)
     expect(blocked).to_have_attribute("data-blocked", "28")
     expect(marked_words(second)).to_have_count(5)

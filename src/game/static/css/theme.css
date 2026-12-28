@@ -1,13 +1,14 @@
 /* The Theme of the Web UI. Edit it with `make theme-workbench`, see docs/theme.md. */
-@import url("https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Nunito:wght@400;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&display=swap");
 
 :root {
-    --font-heading: 'Lora', serif;
+    --font-heading: 'Nunito', sans-serif;
     --font-body: 'Nunito', sans-serif;
     --text-size: 100%;
 }
 
-:root, :root[data-theme="light"] {
+:root,
+:root[data-theme="light"] {
     color-scheme: light;
     --bg: #F5EEE1;
     --surface: #FFFAF0;

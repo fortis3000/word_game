@@ -20,7 +20,9 @@ created_at: "2026-12-28T13:01:14Z"
 | A broken **Game API** can pass | Only the **Embedding Service** has a health check | A history would record broken deployments as successful |
 | A version in `pyproject.toml` would be costly | All three Dockerfiles copy `pyproject.toml` and `uv.lock` before installing, and both contain the project version | Every release would reinstall all packages, including PyTorch |
 
-GitHub and the server were not accessible from this Workspace. Existing GitHub Releases, repository settings and the real deployment routine are therefore unverified.
+The maintainer confirmed that the server uses `git` and `gh` with read-only access to the repository contents, and accepted that every change goes through `make deploy`.
+
+GitHub, its documentation and the server were not accessible from this Workspace. Existing GitHub Releases, whether the repository is public, and its settings are therefore unverified. Statements below about GitHub permissions, runners and notifications come from general knowledge. Check them against GitHub's documentation before building on them.
 
 ### Release and Deployment Flow
 
@@ -56,6 +58,8 @@ git checkout v2026.12.28
 make deploy
 curl https://verbotinbox.com/api/health
 ```
+
+`gh release list` shows the available versions, and `gh release view <version>` shows the notes. Reading them needs no more than the server's current access.
 
 A fix for a live problem takes the same path: merge, release, deploy. If that is too slow, roll back first.
 
@@ -118,7 +122,7 @@ Example history:
 | `docs/architecture/business-process.md` | Modify | New Process 6: Release, Deployment and Rollback |
 | `docs/architecture/call-diagrams.md` | Modify | Section 6: the version in both health responses, and the **Game API** health check |
 | `docs/architecture/api-and-data.md` | Modify | Both health responses |
-| `docs/adr/0009-date-based-releases-and-manual-deployments.md` | Create | The decisions below. Mention that the mount described in ADR-0003 is gone |
+| `docs/adr/0009-date-based-releases-and-manual-deployments.md` | Create | The decisions below, including the findings on the access token and automatic deployment. Mention that the mount described in ADR-0003 is gone |
 | `docs/adr/README.md`, `docs/README.md`, `docs/specs/README.md` | Modify | Index entries, the ADR range, and an ownership row naming GitHub Releases as the source for release history |
 | `docs/testing.md` | Modify | What the new tests cover, and that device checklist results go into the release notes |
 | `AGENTS.md`, `CODING_STANDARDS.md`, `GLOSSARY.md` | Modify | The updates approved in the Outcome Spec |
@@ -131,12 +135,66 @@ Example history:
 2. **GitHub Releases instead of a `CHANGELOG.md`.** Notes come from pull request titles, so there is no second text to maintain. The cost is that commits pushed directly to `master` appear only in the comparison link. 8 of the 39 commits so far have no pull request number in their title.
 3. **A workflow instead of a local `make release`.** The workflow always sees the commit that GitHub tested, and needs no tools or clean checkout on the operator's machine. It is also the natural place for later automation. The cost is that it can only be tried for real after merging, so its logic lives in a script that tests can run.
 4. **No release tool such as `release-please` or `semantic-release`.** They derive versions from a strict commit message format that recent commits do not follow, and they add configuration for problems this project does not have.
-5. **Manual deployment instead of automatic.** Automation needs either server credentials in GitHub or an agent on the server. A deployment also ends all running games ([ADR-0005](../../adr/0005-in-memory-game-sessions-and-bounded-metrics.md), [ADR-0007](../../adr/0007-live-duels-over-websockets.md)), so a person should pick the moment.
+5. **Manual deployment instead of automatic.** The first releases should show that the steps work before anything runs them unattended. A deployment also ends all running games ([ADR-0005](../../adr/0005-in-memory-game-sessions-and-bounded-metrics.md), [ADR-0007](../../adr/0007-live-duels-over-websockets.md)), so a person should pick the moment. A safe way to automate this later is [described below](#automatic-deployment-investigation).
 6. **Remove the code mounts.** Without this, a recorded version would only describe the checkout at deployment time. The cost is that code edits on the server need a build. Local development uses Uvicorn with `--reload` and is not affected.
 7. **Version built into the image instead of a Compose environment variable.** With a variable, the documented `docker compose up -d` after a reboot would recreate every container with the wrong version, because Compose compares the configuration. This was confirmed with `docker compose config --hash`: a changed environment variable gives a different hash, and a changed build argument does not.
-8. **A text file on the server instead of GitHub's deployment records.** It needs no token and works when GitHub is down. The cost is that it is visible only on the server and lost with it. At under 100 bytes per line it needs no size limit.
+8. **A text file on the server instead of GitHub's deployment records.** It needs no token and works when GitHub is down. The cost is that it is visible only on the server and lost with it. The alternative is [described below](#access-token-for-deployment-records). At under 100 bytes per line it needs no size limit.
 9. **Warn through the version instead of blocking unreleased code.** `make deploy` also serves first-time setup and emergencies, so it accepts any commit. The health response and the history then show that it was not a release.
 10. **Rollback rebuilds.** Keeping old images would make it faster, but works against [ADR-0008](../../adr/0008-bounded-disk-usage-on-a-single-server.md). If the dependencies did not change and are still in the build cache, only the code layers are rebuilt.
+
+### Access Token for Deployment Records
+
+The server's current GitHub access can only read the repository. GitHub can also show deployments on the repository page, under an environment such as "production", with version, time and result. To send them, the server needs a token with one more permission, `Deployments: write`, limited to this repository. `make deploy` would write to the file as planned and then send the same record to GitHub.
+
+| For | Against |
+| --- | --- |
+| The history survives the loss of the server | A second secret on the server. When it expires, records are missing until someone renews it |
+| Everyone with access to the repository sees the history without logging in to the server | More code in `make deploy`, with tests. A GitHub outage must not fail a deployment |
+| Failed deployments are visible, which the health response alone does not show | A stolen token can create false deployment records. It cannot change code or releases, because that needs `Contents: write` |
+| A later monitoring or automation step can read the records from GitHub | A personal token belongs to one person, so all records carry that person's name |
+
+**Recommendation**: no token for now. As long as one person deploys, the file answers the same questions, and an occasional copy of it to another machine covers the loss of the server. The token becomes worthwhile when a second person needs the history.
+
+**If the answer is yes**: use a separate token instead of extending the current one, so that a problem with it cannot block `git fetch`. The size is about 30 lines plus tests. Invariants 8 and 12 of the Outcome Spec change.
+
+### Automatic Deployment (Investigation)
+
+**Result**: There is a safe way, if the server fetches releases itself instead of letting GitHub in. It is not part of this work.
+
+| Option | New access | Main risk | Size |
+| --- | --- | --- | --- |
+| **Server checks GitHub for new releases** (recommended) | None. The current read-only access is enough | Anyone who can publish a release can run code on the server | Small: one script, a timer, one workflow step |
+| GitHub logs in to the server over SSH | An SSH key stored in GitHub, and an SSH port that accepts GitHub's many changing addresses | A leaked key opens the server, unless it is restricted to one command | Small to medium: one job, a restricted user, key renewal |
+| GitHub's runner installed on the server | A permanent GitHub agent with Docker access | Any workflow that targets the runner executes on the server. In a public repository, this can include pull requests from strangers | Medium: installation, updates, isolation |
+| Images from a registry, with an updater on the server | Registry credentials, and an updater with Docker access | Changes to Compose or `configs/prometheus.yml` are missed, because only images are updated | Large: builds move to CI |
+
+The recommended option would work like this:
+
+1. The operator starts the "Release" workflow at a quiet moment, because it now also leads to a deployment.
+2. A systemd timer on the server asks GitHub for the latest release every 5 minutes.
+3. If that release is on `master` and was never tried before, the server checks it out and runs `make deploy`. Because it tries each release only once, it neither repeats a failed release nor undoes a rollback.
+4. The workflow waits until `https://verbotinbox.com/api/health` shows the new version, and fails after a time limit. GitHub then notifies the person who started it.
+
+It is only safe under these conditions:
+
+- **GitHub accounts protect the server.** Docker access is equivalent to root access. Today a person still has to check out a release before it runs. Without that step, everyone with write access needs two-factor login, `master` needs protection, and only the workflow should be able to create `v*` tags.
+- **Some releases stay manual.** If a release needs new model files or a new value in `.env`, the operator stops the timer first and deploys by hand.
+- **Only one deployment runs at a time.** `make deploy` needs a lock against a manual and an automatic run at the same moment.
+- **The timer remembers what it tried.** A failed build leaves no line in `deployments.log`, so that file alone is not enough.
+- **The script survives its own update.** Checking out a release also replaces the running script, so it must be loaded completely first.
+- **The check in step 4 has a gap.** It sees only the **Game API**. If the **Telegram Bot** fails to start, the workflow still succeeds, and only `deployments.log` shows the failure.
+
+Estimate for the recommended option:
+
+| Item | Estimate |
+| --- | --- |
+| Code and documentation | About 400 lines: script 60, timer files 20, workflow step 15, tests 200, runbook, diagrams and a new ADR 100 |
+| Agent time | A few minutes of writing for one **Run**, plus the checks, which could not be timed in this Workspace |
+| Work for the maintainer | One review, the GitHub settings above, installing and enabling the timer, and watching the first automatic deployment |
+| Running cost | No new service or secret. 288 small requests to GitHub per day, and a few minutes of workflow time per release |
+| Benefit | Saves one login and three commands per release, and reports a failed deployment on GitHub |
+
+**Recommendation**: a separate **Work Item**, after a manual release, a deployment and a rollback have each worked once. It adds to the code from this work without replacing any, but it changes the rule that publishing a release does not touch the server.
 
 ### Later Extensions
 
@@ -144,15 +202,16 @@ None of these is part of this work. Each one adds to the pieces above without re
 
 | Extension | Worth it when | Builds on |
 | --- | --- | --- |
-| Deploy automatically after a release | Deployments become frequent, or games survive a restart | A second job in `release.yml` that runs the same commands on the server |
+| Deploy automatically after a release | The manual steps have worked once | A timer on the server that runs the same commands, as described above |
 | Build in CI and pull from a registry | Builds strain the server, or rollbacks must be faster | The release tag becomes the image tag |
-| Show deployments on GitHub | A second person needs the history | `make deploy` sends the same record to GitHub |
+| Show deployments on GitHub | A second person needs the history | `make deploy` sends the same record to GitHub, as described above |
 | Group release notes by type | Notes become too long to scan | Pull request labels and a `.github/release.yml` file |
 
 ## Dependencies & Risk Notes
 
 - **First release**: with no earlier tag, the generated notes may list every pull request so far. The operator can edit them on GitHub. Rollback targets exist only from this release on; an older commit can still be deployed by its hash, but it uses the old `make deploy` and leaves no record.
 - **First deployment on the server**: until now, the running container could rewrite `src/game/static/index.html` in the checkout, which can block `git checkout`. The committed hashes currently match the files, so no difference is expected. The runbook should start with `git status` and explain `git restore` for this file.
+- **Expired access on the server**: if the repository is private and the read-only token expires, `git fetch` fails and no new release can be deployed. The running services are not affected, and rolling back to a tag that was already fetched still works. The runbook should say how to renew the token.
 - **Data is not versioned**: if a release switches the embedding model, rolling back also needs the previous model weights and **Pre-Calculated Embeddings**. Otherwise the **Embedding Service** refuses to start. The runbook must say so.
 - **Version override**: Make lets `make deploy VERSION=…` replace a variable, which would put a false version on the current checkout. Compute the version inside the recipe, or protect it with `override`.
 - **Git ownership**: running `make deploy` with `sudo` in a checkout owned by another user can make Git refuse to answer. Invariant 6 turns this into an early stop.

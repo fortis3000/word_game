@@ -16,12 +16,12 @@ The current state, the options considered and later extensions are in the [Desig
 ## Desired Outcomes & Invariants
 
 1. **One version, one source**: A release is a commit on `master` with a Git tag `vYYYY.MM.DD` (UTC date). Further releases on the same day add `.2`, `.3` and so on. The tag is the only place where the version is set. `version` in `pyproject.toml` does not change.
-2. **One step to release**: A GitHub Actions workflow named "Release", started by hand, picks the next version and publishes a GitHub Release. GitHub generates the notes from the pull requests merged since the previous release.
+2. **One step to release**: A GitHub Actions workflow named "Release", started by hand, picks the next version and publishes a GitHub Release. GitHub generates the notes from the pull requests merged since the previous release. Publishing a release changes nothing on the server.
 3. **Only tested code is released**: The workflow stops with a clear message and creates nothing if:
    - it was not started on `master`,
    - `CI` or `Extended tests` has not succeeded for that exact commit, or
    - the commit already has a release.
-4. **The server runs what was deployed**: The **Game API** and **Telegram Bot** run the code and configs built into their images. Compose no longer mounts `src/` or `configs/` over them. `data/`, `models/` and `configs/prometheus.yml` stay mounted.
+4. **The server runs what was deployed**: The **Game API** and **Telegram Bot** run the code and configs built into their images. Compose no longer mounts `src/` or `configs/` over them, so every code change goes live through `make deploy`. `data/`, `models/` and `configs/prometheus.yml` stay mounted.
 5. **Services report their version**: `GET /api/health` returns `{"status": "ok", "version": "<version>"}`. `GET /health` of the **Embedding Service** returns the same version instead of the fixed `1.0.0`. The **Telegram Bot** logs it at startup. Anything not built by `make deploy` reports `dev`.
 6. **The version cannot mislead**: `make deploy` takes the version from Git, not from the operator. A release shows its tag. Any other commit also shows its commit hash, and uncommitted changes to tracked files add `-dirty`. If Git cannot provide a version, `make deploy` stops before building.
 7. **A broken Game API fails the deployment**: The game image gets a health check on `GET /api/health`, and `make deploy` waits for it, as it already does for the **Embedding Service**.
@@ -29,7 +29,7 @@ The current state, the options considered and later extensions are in the [Desig
 9. **Rollback is a normal deployment**: Rolling back means checking out an older release tag and running `make deploy`. It is recorded like any other deployment.
 10. **Restarts keep the version**: After a server reboot, `docker compose -f docker/docker-compose.yaml up -d` starts the same images with the same version.
 11. **Nothing gets heavier**: A new version does not reinstall dependencies. The disk limits and cleanup order of [ADR-0008](../../adr/0008-bounded-disk-usage-on-a-single-server.md) still hold, and no volumes are deleted.
-12. **No new infrastructure**: No registry, no server credentials in GitHub, no new Python packages. The workflow uses only GitHub's built-in token, with `contents: write` and `actions: read`.
+12. **No new infrastructure or access**: No registry, no server credentials in GitHub, no new Python packages. The server's existing read-only access to the repository contents is enough for every step on the server. The workflow uses only GitHub's built-in token, with `contents: write` and `actions: read`.
 13. **The game plays the same**: Routes, ports, rules and the Web UI do not change, apart from the version in the two health responses.
 
 ## Scope & Non-Goals
@@ -52,11 +52,12 @@ To be applied by `execute` once approved at Spec Sign-Off:
 - `CODING_STANDARDS.md`, new "Releases" section: the Git tag is the only version, so do not change `version` in `pyproject.toml` for a release. Pull request titles appear in the release notes, so write them for a reader.
 - `CODING_STANDARDS.md`, "Configuration & Secrets": add `APP_VERSION`, which the image build sets.
 - `AGENTS.md`: add the release script and workflow to the component map, and state that automated **Runs** never release or deploy.
-- `docs/adr/`: add ADR-0009 on date-based releases and manual deployments.
+- `docs/adr/`: add ADR-0009 on date-based releases and manual deployments. It also records the findings on automatic deployment and the access token, because specs are not kept up to date.
 
 ### Non-Goals
 
-- Deploying automatically after a release.
+- Deploying automatically after a release. The Design Plan has the [investigation and estimate](design-plan.md#automatic-deployment-investigation).
+- Sending deployment records to GitHub, unless question 1 below is answered differently.
 - Building images in CI or pulling them from a registry.
 - A `CHANGELOG.md`, release branches, or a staging environment.
 - Recreating releases or deployments from before this work.
@@ -99,18 +100,16 @@ Three existing tests encode behavior that this spec changes: the exact response 
 GitHub can only start the workflow by hand once it is on `master`, so the steps below happen after merge. `execute` MUST list them as outstanding.
 
 1. Start the "Release" workflow, then check the tag and notes of the first release.
-2. On the server, deploy that release by following the runbook. `https://verbotinbox.com/api/health` must show its version, and `deployments.log` must have one `ok` line.
+2. On the server, deploy that release by following the runbook, with the existing read-only access to GitHub. `https://verbotinbox.com/api/health` must show its version, and `deployments.log` must have one `ok` line.
 3. After the second release, roll back to the first one and forward again. Confirm that both appear in the history.
 
 ## Open Questions / Assumptions
 
-1. **Does anyone edit or update code on the server without running `make deploy`?** (blocking) Today the game and the bot run the server's checkout directly, so `git pull` changes the live Web UI at once. This work removes that, because otherwise the reported version could be wrong.
-   - **Proposed default**: No. Every change goes through `make deploy`. A code-only deployment stays quick, because dependencies are cached.
-2. **Are date-based versions right, such as `v2026.12.28`?** (blocking) They are hard to change once releases exist. The alternative is `v1.4.0`, where someone decides for each release how big the change is.
-   - **Proposed default**: Yes. No other software depends on this project's version numbers, and a date shows at a glance how old the live version is.
-3. **Should deploying stay a manual step on the server?** (blocking) Automatic deployment needs server access from GitHub. Each deployment also ends all running **Game Sessions** and **Live Duels**, so the timing matters.
-   - **Proposed default**: Yes. The Design Plan describes how to add automation later.
-4. **Is it enough to keep the deployment history on the server?** (non-blocking) It is lost if the server is lost. Releases and their notes stay on GitHub either way, and anyone can look up the live version.
-   - **Proposed default**: Yes. Showing it on GitHub would need an access token on the server.
-5. **Can the server fetch tags from GitHub?** (non-blocking) The server was not accessible, so this assumes a Git checkout with working `git fetch`, as `gh-60` did.
-   - **Proposed default**: Yes.
+Questions 1, 2, 3 and 5 of the first review are answered and included above. "Yes to 1 to 3" is read as accepting the proposed defaults: nobody changes code on the server without `make deploy`, versions are dates, and deploying stays manual. If someone does change code on the server directly, say so before sign-off, because invariant 4 ends that. The server can fetch tags with `git` and `gh`.
+
+1. **Should the server get an access token to show deployments on GitHub?** (non-blocking, question 4 of the first review) The token would let `make deploy` send each result to GitHub, in addition to the file on the server.
+   - **For**: The history survives the loss of the server. Everyone with access to the repository sees it without logging in to the server, including failed deployments.
+   - **Against**: It is a second secret on the server that has to be renewed when it expires. `make deploy` needs extra code that copes with GitHub being down. A stolen token could create false deployment records, but could not change code or releases.
+   - **Proposed default**: No token for now. As long as one person deploys, the file is enough, and an occasional copy of it covers the loss of the server. A yes changes invariants 8 and 12. Details are in the [Design Plan](design-plan.md#access-token-for-deployment-records).
+2. **Should automatic deployment become a separate Work Item?** (non-blocking) There is a safe way: the server checks GitHub for a new release every few minutes and deploys it itself. This needs no new secrets and no access from GitHub to the server. In return, anyone who can publish a release can run code on the server.
+   - **Proposed default**: Yes, after the three steps under Human Review have worked once. It would reuse everything built here and add roughly 400 lines, half of them tests.

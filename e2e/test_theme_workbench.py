@@ -111,7 +111,11 @@ def test_the_perk_states_show_every_mark(open_workbench):
     game = preview(page, "dark")
 
     page.locator('[data-state="Duel: marked words"]').click()
-    for mark in (".gold-word .gold-icon", ".blocked-word .blocked-icon", ".perk-credit"):
+    for mark in (
+        ".gold-word .gold-icon",
+        ".blocked-word .blocked-icon",
+        ".perk-btn[aria-disabled='false'] .perk-credit",
+    ):
         expect(game.locator(mark).first).to_be_visible()
     expect(game.locator(".perk-btn[aria-disabled='false']")).not_to_have_count(0)
 

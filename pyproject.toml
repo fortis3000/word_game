@@ -28,6 +28,8 @@ telegram = [
     "aiohttp>=3.13.2",
 ]
 embedding = [
+    # Declared directly because uv applies [tool.uv.sources] only to declared dependencies
+    "torch==2.11.0",
     "sentence-transformers>=5.1.2",
     'transformers @ git+https://github.com/huggingface/transformers@60b68e304cf4b6569b0660a13b558b929d4b0e77',
     "fastapi>=0.121.3",
@@ -53,6 +55,15 @@ mutation = [
 all = [
     "DS_project[lint,test,telegram,embedding,game]",
 ]
+
+# PyTorch without GPU packages on Linux (docs/adr/0008-bounded-disk-usage-on-a-single-server.md)
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.ruff]
 line-length = 100

@@ -149,11 +149,11 @@ flowchart TD
 
 ## Process 3: Offline Dictionary and Pre-Calculated Embeddings Lifecycle
 
-Covers updating language **Dictionaries**, generating paired **Pre-Calculated Embeddings** (`<lang>.meta.json` and `<lang>.f32`), and **Embedding Service** startup validation and fallback gateways.
+Covers updating language **Dictionaries**, generating paired **Pre-Calculated Embeddings** (`<lang>.meta.json` and `<lang>.f32`), and **Embedding Service** startup validation and fallback gateways. The artifacts are generated on a development machine and copied to the server, so that PyTorch is not installed on the server a second time.
 
 ```mermaid
 flowchart TD
-    subgraph Ops["Pool: Operator and Offline Pipeline"]
+    subgraph Ops["Pool: Operator and Offline Pipeline (Development Machine)"]
         P_START(("Start: Dictionary Update or Release"))
         P_CSV["Update or Extract Dictionary CSV\n(scripts/extract_top2000.py or data/dicts/*.csv)"]
         P_CLI["Run scripts/precompute_embeddings.py\n(or make precompute-embeddings)"]
@@ -163,6 +163,7 @@ flowchart TD
         P_ENCODE["Deduplicate Exact Words\nLazy-Load SentenceTransformer (CPU float32)\nEncode in Batches (--batch-size 64)"]
         P_SAVE["Atomically Save Paired Artifacts\nWrite Temp + fsync + Path.replace()\n<lang>.f32 and <lang>.meta.json"]
         P_DONE["Precomputation Complete"]
+        P_COPY["Copy Artifacts to the Server\nRestart Embedding Service"]
     end
 
     subgraph EmbStart["Pool: Embedding Service Startup (src/embedding_service/main.py)"]
@@ -185,7 +186,8 @@ flowchart TD
     P_FRESH -->|"Yes"| P_SKIP --> P_DONE
     P_FRESH -->|"No"| P_ENCODE --> P_SAVE --> P_DONE
 
-    P_DONE -.->|"Artifacts Mounted at EMBEDDINGS_PATH"| S_BOOT
+    P_DONE --> P_COPY
+    P_COPY -.->|"Artifacts Mounted at EMBEDDINGS_PATH"| S_BOOT
     S_BOOT --> S_LOOP --> S_EXISTS
     S_EXISTS -->|"Neither File Exists"| S_REQ_MISS
     S_REQ_MISS -->|"Yes"| S_FAIL_REQ

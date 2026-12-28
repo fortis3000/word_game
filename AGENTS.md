@@ -43,4 +43,5 @@ uv run --no-sync python -m coverage report -m --fail-under=80
 - Run `make test-e2e` when changing `src/game/` or `e2e/` (needs the `e2e` extra and Playwright browsers).
 - Run `make test-embedding` when changing `src/embedding_service/` or `src/data/embeddings.py` (needs the `embedding` extra).
 - Run `make mutation-test` when changing `src/game/main.py` or `src/data/loader.py` (needs the `mutation` extra). It stays separate from the required Deterministic Checks.
+- Run `make check-images` when changing `docker/`, `pyproject.toml` or `uv.lock` (needs Docker).
 - Never weaken checks, lower the 80% coverage floor, or bypass existing tests to make a run pass; escalate spec defects instead.

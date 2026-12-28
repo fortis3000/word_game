@@ -9,7 +9,7 @@
 | Browser | `e2e/` | Player journeys in the Web UI | The above plus a real browser engine | Every PR |
 | Device | [Checklist below](#device-checklist) | What emulation cannot show | Physical phones | Before releasing Web UI changes |
 
-Everything under `tests/` outside `functional/` and `support/` is a unit test. The folders mirror `src/` and `scripts/`.
+Everything under `tests/` outside `functional/` and `support/` is a unit test. The folders mirror `src/` and `scripts/`. `tests/docker/` checks `docker/`, `uv.lock` and the deployment target without needing Docker.
 
 ## Where does my test go
 
@@ -32,6 +32,7 @@ Higher levels check the wiring. Do not repeat rule permutations there.
 | `make test-e2e-iphone` | One browser profile |
 | `make serve-fake` | The game with the fake Embedding Service on port 8080 |
 | `make mutation-test` | Mutation testing of the core game rules |
+| `make check-images` | Builds all Docker images, checks their contents and prints their sizes (needs Docker) |
 
 Install what you need first:
 
@@ -85,6 +86,10 @@ Do not change or annotate production code only to raise the score.
 The floor is `FAIL_UNDER` in [`scripts/run_mutation_tests.py`](../scripts/run_mutation_tests.py): a measured score rounded down to a whole percent. Raise it when tests improve. Lowering it needs human approval. `--fail-under` overrides it for a local run.
 
 After Ctrl-C, a test process for the current mutant can outlive the command. If that mutant loops forever, stop the process by hand.
+
+## Docker images
+
+`make check-images` builds the three images under temporary tags and removes them afterwards. In each image it imports the service and confirms that build tools, development tools and package caches are absent. It needs no `.env`. The [workflow](../.github/workflows/docker-images.yml) runs it on pull requests that change the images or the dependencies, and on manual dispatch.
 
 ## Test support
 

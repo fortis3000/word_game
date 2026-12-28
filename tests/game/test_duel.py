@@ -20,6 +20,8 @@ from src.game.duel import (
     GuessCommand,
     InvalidTokenError,
     LeaveCommand,
+    PerkCommand,
+    PlayCommand,
     PlayerLink,
     SeatUnavailableError,
     ShuffleCommand,
@@ -27,6 +29,7 @@ from src.game.duel import (
     parse_command,
 )
 from src.game.main import WordManager
+from src.game.perks import PerkConfig
 from src.shared.embedding_client import EmbeddingClient
 
 pytestmark = pytest.mark.asyncio
@@ -59,6 +62,9 @@ class Scores:
             raise RuntimeError("secret upstream detail")
         if guess == "same":
             return [1.0] + [0.1] * (len(targets) - 1)
+        if guess.startswith("match at "):
+            positions = {int(position) for position in guess.removeprefix("match at ").split()}
+            return [0.9 if i in positions else 0.1 for i in range(len(targets))]
         matches = {"matchone": 1, "matchthree": 3}.get(guess, 0)
         return [0.9 if i < matches else 0.1 for i in range(len(targets))]
 
@@ -102,7 +108,11 @@ class Player:
         self._next_id += 1
         return await self._run(ShuffleCommand(type="shuffle", id=self._next_id))
 
-    async def _run(self, command: GuessCommand | ShuffleCommand) -> dict[str, Any]:
+    async def use(self, perk: str) -> dict[str, Any]:
+        self._next_id += 1
+        return await self._run(PerkCommand(type="perk", id=self._next_id, perk=perk))
+
+    async def _run(self, command: PlayCommand) -> dict[str, Any]:
         await self.link.handle(command)
         return next(m for m in reversed(self.messages) if m["reply_to"] == command.id)
 
@@ -113,6 +123,14 @@ class Player:
     @property
     def state(self) -> dict[str, Any]:
         return next(m for m in reversed(self.messages) if m["type"] == "state")
+
+    @property
+    def perks(self) -> dict[str, Any] | None:
+        return self.state["you"]["perks"]
+
+    @property
+    def perk_events(self) -> list[dict[str, Any]]:
+        return [m["perk_event"] for m in self.messages if m.get("perk_event")]
 
     @property
     def result(self) -> dict[str, Any] | None:
@@ -138,7 +156,7 @@ def scores() -> Scores:
 async def make_manager(scores):
     managers: list[DuelManager] = []
 
-    def _make(words: dict[int, str] = WORDS, **limits: float) -> DuelManager:
+    def _make(words: dict[int, str] = WORDS, **limits: float | PerkConfig) -> DuelManager:
         config = DuelConfig(**{"countdown_seconds": 0, "grace_seconds": NEVER, **limits})
         client = AsyncMock(spec=EmbeddingClient)
         client.get_similarities.side_effect = scores.answer
@@ -154,7 +172,7 @@ async def make_manager(scores):
 def play(make_manager):
     """Start a Live Duel and return both connected players."""
 
-    async def _play(**limits: float) -> tuple[Player, Player]:
+    async def _play(**limits: Any) -> tuple[Player, Player]:
         duel = make_manager(**limits).create("en")
         first = Player(duel, duel.creator_token).connect()
         second = Player(duel, duel.join()).connect()
@@ -395,6 +413,8 @@ async def test_guess_is_trimmed_and_lowercased(play, scores):
         ('{"type": "guess", "id": 6, "word": "   "}', 6),
         (json.dumps({"type": "guess", "id": 7, "word": "a" * 101}), 7),
         ('{"type": "guess", "id": "8", "word": "cat"}', None),
+        ('{"type": "perk", "id": 10, "perk": "freeze"}', 10),
+        ('{"type": "perk", "id": 11}', 11),
         (json.dumps({"type": "guess", "id": 9, "word": "a" * 10_000}), None),
     ],
 )
@@ -785,3 +805,458 @@ async def test_lifecycle_is_counted_with_fixed_labels(play):
 
     for event, count in before.items():
         assert duel_events(event) == count + 1
+
+
+# --- Perks: use and payment ---
+
+HINDERING = ["block_word", "knock_out"]
+
+
+def free_perks(**values: float) -> PerkConfig:
+    """Perks that need neither points nor credits."""
+    return PerkConfig(**{"block_word_cost": 0, "knock_out_cost": 0, "extra_time_cost": 0, **values})
+
+
+def board_of(player: Player) -> dict[str, Any]:
+    game = player.state["you"]["game"]
+    return {field: game[field] for field in ("current_words", "total_score", "lives")}
+
+
+async def test_perks_are_offered_only_while_playing(make_manager):
+    duel = make_manager(countdown_seconds=SOON).create("en")
+    first = Player(duel, duel.creator_token).connect()
+    second = Player(duel, duel.join()).connect()
+    assert first.state["status"] == "countdown"
+    assert first.perks is None
+
+    await first.until(lambda: first.state["status"] == "active")
+    assert first.perks == {
+        "credits": 0,
+        "gold_positions": [],
+        "blocked": None,
+        "knocked_out_seconds": None,
+        "offers": {
+            "block_word": {"cost": 200, "seconds": 10, "available_in": 0},
+            "knock_out": {"cost": 200, "seconds": 5, "available_in": 0},
+            "extra_time": {"cost": 200, "seconds": 10, "available_in": 0},
+        },
+    }
+
+    await first.lose_all_lives()
+    assert first.perks is None
+    assert second.perks is not None
+
+
+@pytest.mark.parametrize(("perk", "seconds"), [("block_word", 10), ("knock_out", 5)])
+async def test_a_hindering_perk_costs_points_and_both_players_are_told_once(play, perk, seconds):
+    first, second = await play()
+    await first.guess("matchthree")
+    before = board_of(second)
+
+    answer = await first.use(perk)
+
+    assert answer["type"] == "state"
+    assert answer["you"]["game"]["total_score"] == 70
+    assert answer["you"]["game"]["round_score"] == 0
+    assert answer["you"]["perks"]["offers"][perk]["available_in"] == pytest.approx(
+        seconds + 10, abs=1
+    )
+    assert board_of(second) == before
+    assert second.state["opponent"]["total_score"] == 70
+    await first.guess("nothing")
+    assert first.perk_events == [{"perk": perk, "by": "you", "seconds": seconds}]
+    assert second.perk_events == [{"perk": perk, "by": "opponent", "seconds": seconds}]
+
+
+async def test_extra_time_is_visible_to_both_players(play):
+    first, second = await play()
+    await first.guess("matchthree")
+
+    await first.use("extra_time")
+
+    assert first.state["you"]["game"]["time_remaining"] == pytest.approx(136, abs=1)
+    assert second.state["opponent"]["time_remaining"] == pytest.approx(136, abs=1)
+    assert second.state["you"]["game"]["time_remaining"] == pytest.approx(120, abs=1)
+    assert second.perk_events == [{"perk": "extra_time", "by": "opponent", "seconds": 10}]
+
+
+async def test_extra_time_moves_the_end_without_client_traffic(play, monkeypatch):
+    monkeypatch.setattr(WordManager, "GAME_DURATION", 4 * SOON)
+    first, second = await play(perks=free_perks(extra_time_seconds=4 * SOON))
+
+    await first.use("extra_time")
+
+    await second.until(lambda: second.state["you"]["finished"])
+    assert first.state["you"]["finished"] is False
+    assert (await first.until_result())["reason"] == "score"
+    assert first.state["you"]["game"]["time_remaining"] == 0
+
+
+@pytest.mark.parametrize("perk", [*HINDERING, "extra_time"])
+async def test_a_perk_the_player_cannot_pay_changes_nothing(play, perk):
+    first, second = await play()
+    await first.guess("matchone")
+    before = board_of(first), board_of(second), first.perks["credits"]
+
+    assert (await first.use(perk))["code"] == "not_enough_score"
+
+    first.connect()
+    second.connect()
+    assert (board_of(first), board_of(second), first.perks["credits"]) == before
+    assert second.perks["blocked"] is None
+    assert second.perks["knocked_out_seconds"] is None
+    assert second.perk_events == []
+
+
+async def test_perk_use_is_counted_by_perk_and_payment(play):
+    def count(payment: str) -> float:
+        labels = {"perk": "extra_time", "payment": payment}
+        return REGISTRY.get_sample_value("game_perks_total", labels) or 0.0
+
+    before = {payment: count(payment) for payment in ("credit", "points")}
+    first, _ = await play(perks=PerkConfig(gold_word_every=1))
+    await first.guess("matchthree")
+    gold = first.perks["gold_positions"]
+    await first.guess(f"match at {gold[0]}")
+    assert first.perks["credits"] == 1
+    score = first.state["you"]["game"]["total_score"]
+
+    await first.use("extra_time")
+    assert first.perks["credits"] == 0
+    assert first.state["you"]["game"]["total_score"] == score
+    await first.use("extra_time")
+    assert first.state["you"]["game"]["total_score"] == score - 200
+    assert (await first.use("extra_time"))["code"] == "not_enough_score"
+
+    assert {payment: count(payment) - before[payment] for payment in before} == {
+        "credit": 1,
+        "points": 1,
+    }
+
+
+# --- Perks: Gold Words ---
+
+
+async def test_both_players_get_the_same_gold_words_after_different_play(play):
+    async def gold_words(player: Player, guesses: list[str]) -> set[str]:
+        found = set()
+        for guess in guesses:
+            await player.guess(guess)
+            words = player.state["you"]["game"]["current_words"]
+            found |= {words[position] for position in player.perks["gold_positions"]}
+        return found
+
+    first, second = await play()
+
+    one_by_one = await gold_words(first, ["matchone"] * 24)
+    in_threes = await gold_words(second, ["nothing"] + ["matchthree"] * 8)
+
+    assert len(one_by_one) == 3
+    assert in_threes == one_by_one
+
+
+async def test_shuffling_a_gold_word_away_earns_nothing(play):
+    first, _ = await play(perks=PerkConfig(gold_word_every=1))
+    await first.guess("matchthree")
+    assert len(first.perks["gold_positions"]) == 3
+
+    await first.shuffle()
+
+    assert first.perks["credits"] == 0
+    assert len(first.perks["gold_positions"]) == 5
+
+
+async def test_clearing_several_gold_words_earns_a_credit_for_each(play):
+    first, second = await play(perks=PerkConfig(gold_word_every=1))
+    await first.guess("matchthree")
+    gold = " ".join(str(position) for position in first.perks["gold_positions"])
+
+    answer = await first.guess(f"match at {gold}")
+
+    assert answer["you"]["perks"]["credits"] == 3
+    assert answer["you"]["game"]["total_score"] == 540
+    assert second.perks["credits"] == 0
+
+
+# --- Perks: Block Word ---
+
+
+async def test_a_blocked_word_cannot_be_cleared_while_others_can(play):
+    first, second = await play(perks=free_perks())
+    await first.use("block_word")
+    blocked = second.perks["blocked"]
+    position, words = blocked["position"], second.state["you"]["game"]["current_words"]
+    assert blocked["seconds_remaining"] == pytest.approx(10, abs=1)
+
+    refused = await second.guess(f"match at {position}")
+    assert refused["code"] == "word_blocked"
+    assert second.state["you"]["game"]["lives"] == 5
+
+    other = (position + 1) % 5
+    answer = await second.guess(f"match at {position} {other}")
+    game = answer["you"]["game"]
+    assert game["removed_words"] == [words[other]]
+    assert game["round_score"] == 90
+    still_blocked = answer["you"]["perks"]["blocked"]["position"]
+    assert game["current_words"][still_blocked] == words[position]
+
+
+async def test_shuffle_ends_a_block_and_the_opponent_cannot_tell(play):
+    first, second = await play(perks=free_perks())
+    await second.guess("matchthree")
+    await first.use("block_word")
+
+    answer = await second.shuffle()
+
+    assert answer["you"]["perks"]["blocked"] is None
+    offer = first.perks["offers"]["block_word"]
+    assert offer["available_in"] == pytest.approx(20, abs=1)
+
+
+async def test_block_word_reveals_nothing_about_the_opponent(play):
+    first, second = await play(perks=free_perks(gold_word_every=1))
+    await second.guess("matchthree")
+    await second.guess("match at 0 1 2 3 4")  # the boards now differ, and Gold Words were cleared
+    assert second.perks["credits"] > 0
+    own_words = set(first.state["you"]["game"]["current_words"])
+    opponent_words = set(second.state["you"]["game"]["current_words"]) - own_words
+    assert opponent_words
+
+    answer = await first.use("block_word")
+    await second.guess(f"match at {second.perks['blocked']['position']}")
+
+    received = json.dumps(first.messages)
+    assert not [word for word in opponent_words if word in received]
+    assert answer["perk_event"] == {"perk": "block_word", "by": "you", "seconds": 10}
+    assert answer["you"]["perks"]["blocked"] is None
+    assert first.perks["credits"] == 0
+    assert set(answer["opponent"]) == {
+        "joined",
+        "connected",
+        "finished",
+        "total_score",
+        "lives",
+        "time_remaining",
+    }
+
+
+# --- Perks: Knock-Out ---
+
+
+async def test_a_knocked_out_player_can_only_leave(play, scores):
+    first, second = await play(perks=free_perks())
+    await second.guess("matchthree")
+    before = board_of(second)
+
+    await first.use("knock_out")
+
+    assert second.perks["knocked_out_seconds"] == pytest.approx(5, abs=1)
+    seen = len(scores.seen)
+    refused = [await second.guess("matchone"), await second.shuffle()]
+    refused += [await second.use(perk) for perk in (*HINDERING, "extra_time")]
+    assert [answer["code"] for answer in refused] == ["knocked_out"] * 5
+    assert len(scores.seen) == seen
+    second.connect()
+    assert board_of(second) == before
+    assert first.perks["blocked"] is None
+
+    await second.leave()
+    assert first.result["outcome"] == "win"
+
+
+async def test_the_clock_runs_on_during_a_knock_out(play, monkeypatch):
+    monkeypatch.setattr(WordManager, "GAME_DURATION", 2 * SOON)
+    first, second = await play(perks=free_perks(knock_out_seconds=NEVER))
+
+    await first.use("knock_out")
+
+    assert (await second.until_result())["reason"] == "score"
+    assert second.perks is None
+
+
+# --- Perks: refusals ---
+
+
+async def test_perks_are_refused_before_the_start_and_after_finishing(make_manager, play):
+    duel = make_manager().create("en")
+    waiting = Player(duel, duel.creator_token).connect()
+    assert (await waiting.use("extra_time"))["code"] == "not_active"
+
+    first, _ = await play(perks=free_perks())
+    await first.lose_all_lives()
+    assert (await first.use("extra_time"))["code"] == "not_active"
+
+
+@pytest.mark.parametrize("perk", HINDERING)
+@pytest.mark.parametrize("reason", ["disconnected", "finished", "same effect"])
+async def test_hindering_perks_are_refused_when_they_cannot_hit(play, perk, reason):
+    first, second = await play(perks=free_perks(**{f"{perk}_cost": 90}))
+    await first.guess("matchthree")
+    points = 270
+    if reason == "disconnected":
+        second.disconnect()
+    elif reason == "finished":
+        await second.lose_all_lives()
+    else:
+        await first.use(perk)
+        points -= 90
+
+    assert (await first.use(perk))["code"] == "perk_unavailable"
+
+    assert first.state["you"]["game"]["total_score"] == points
+    assert (await first.use("extra_time"))["type"] == "state"
+
+
+async def test_a_perk_can_be_used_again_after_the_recovery(play):
+    config = free_perks(knock_out_seconds=SOON, recovery_seconds=2 * SOON)
+    first, second = await play(perks=config)
+    await first.use("knock_out")
+
+    await first.until(lambda: first.perks["offers"]["knock_out"]["available_in"] <= 2 * SOON)
+    assert second.perks["knocked_out_seconds"] is None
+    assert (await first.use("knock_out"))["code"] == "perk_unavailable"
+
+    async with asyncio.timeout(WAIT_LIMIT):
+        while (await first.use("knock_out"))["type"] == "error":
+            await asyncio.sleep(0)
+    assert second.perks["knocked_out_seconds"] > 0
+
+
+# --- Perks: timing ---
+
+
+@pytest.mark.parametrize(
+    ("perk", "field"), [("block_word", "blocked"), ("knock_out", "knocked_out_seconds")]
+)
+async def test_an_effect_ends_by_itself_and_the_duel_goes_quiet(play, monkeypatch, perk, field):
+    first, second = await play(perks=free_perks(**{f"{perk}_seconds": SOON}))
+    await first.use(perk)
+    assert second.perks[field] is not None
+    told = len(first.messages)
+
+    await second.until(lambda: second.perks[field] is None)
+
+    assert len(first.messages) == told + 1
+    # Every turn of the supervisor reads the clocks, so a busy loop would show up here.
+    reads = []
+    read_clock = WordManager.get_time_remaining
+    monkeypatch.setattr(
+        WordManager, "get_time_remaining", lambda self: reads.append(1) or read_clock(self)
+    )
+    for _ in range(5):
+        await asyncio.sleep(0)
+    reads.clear()
+    for _ in range(100):
+        await asyncio.sleep(0)
+    assert reads == []
+    assert len(first.messages) == told + 1
+    assert (await second.guess("matchone"))["you"]["game"]["total_score"] == 90
+
+
+async def test_effects_hit_at_once_while_a_guess_is_being_scored(play, scores):
+    first, second = await play(perks=free_perks())
+    held = asyncio.create_task(second.guess("hold match at 0 1 2"))
+    await scores.wait_for_guess()
+
+    # Without waiting: the opponent's Guess still holds its lock.
+    async with asyncio.timeout(WAIT_LIMIT):
+        await first.use("block_word")
+        await first.use("knock_out")
+
+    assert second.perks["blocked"] is not None
+    assert second.perks["knocked_out_seconds"] > 0
+    assert not held.done()
+    scores.released.set()
+    answer = await held
+    assert answer["you"]["game"]["total_score"] == 270
+    assert len(answer["you"]["game"]["removed_words"]) == 3
+    assert answer["you"]["perks"]["knocked_out_seconds"] > 0
+    assert (await second.guess("matchone"))["code"] == "knocked_out"
+
+
+async def test_a_held_guess_clears_a_word_that_was_blocked_meanwhile(play, scores, monkeypatch):
+    monkeypatch.setattr("src.game.perks.random.choice", lambda cards: cards[0])
+    first, second = await play(perks=free_perks())
+    held = asyncio.create_task(second.guess("hold matchone"))
+    await scores.wait_for_guess()
+    await first.use("block_word")
+    assert second.perks["blocked"]["position"] == 0
+
+    scores.released.set()
+
+    answer = await held
+    assert answer["you"]["game"]["total_score"] == 90
+    assert answer["you"]["perks"]["blocked"] is None
+
+
+# --- Perks: reconnecting and settings ---
+
+
+@pytest.mark.parametrize(
+    ("lasting", "short"), [("knock_out", "block_word"), ("block_word", "knock_out")]
+)
+async def test_reconnecting_restores_a_running_effect_without_the_message(play, lasting, short):
+    def seconds_left(perk: str) -> float | None:
+        if perk == "knock_out":
+            return second.perks["knocked_out_seconds"]
+        blocked = second.perks["blocked"]
+        return blocked and blocked["seconds_remaining"]
+
+    config = free_perks(**{f"{lasting}_seconds": 10, f"{short}_seconds": SOON})
+    first, second = await play(perks=config)
+    await first.use(lasting)
+    await first.use(short)
+    before = second.perks
+    before_left = seconds_left(lasting)
+    second.disconnect()
+    second.messages.clear()
+    # The end of the short effect shows that time has passed.
+    told = len(first.messages)
+    await first.until(lambda: len(first.messages) > told)
+
+    second.connect()
+
+    assert before_left - 1 < seconds_left(lasting) < before_left - SOON / 2
+    assert seconds_left(short) is None
+    assert second.perk_events == []
+    if lasting == "block_word":
+        assert second.perks["blocked"]["position"] == before["blocked"]["position"]
+
+
+async def test_an_effect_ends_while_its_player_is_away(play):
+    first, second = await play(perks=free_perks(knock_out_seconds=SOON))
+    await first.use("knock_out")
+    second.disconnect()
+    told = len(first.messages)
+    await first.until(lambda: len(first.messages) > told)
+
+    second.connect()
+
+    assert second.perks["knocked_out_seconds"] is None
+
+
+async def test_changed_settings_reach_the_client(play):
+    config = PerkConfig(
+        block_word_cost=10,
+        block_word_seconds=11,
+        knock_out_cost=20,
+        knock_out_seconds=21,
+        extra_time_cost=30,
+        extra_time_seconds=31,
+        recovery_seconds=40,
+    )
+    first, second = await play(perks=config)
+    await first.guess("matchone")
+
+    for perk in (*HINDERING, "extra_time"):
+        await first.use(perk)
+
+    assert first.state["you"]["game"]["total_score"] == 90 - 10 - 20 - 30
+    offers = first.perks["offers"]
+    assert {perk: (o["cost"], o["seconds"]) for perk, o in offers.items()} == {
+        "block_word": (10, 11),
+        "knock_out": (20, 21),
+        "extra_time": (30, 31),
+    }
+    assert offers["knock_out"]["available_in"] == pytest.approx(61, abs=1)
+    assert [event["seconds"] for event in second.perk_events] == [11, 21, 31]

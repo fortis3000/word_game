@@ -102,10 +102,8 @@ def test_screens_fit_the_viewport(open_game, lang):
     assert_fits_horizontally(game.help_screen)
 
 
-def test_input_stays_visible_when_the_viewport_shrinks(open_game):
+def shrink_viewport(game: GamePage) -> None:
     """A shorter viewport stands in for an open on-screen keyboard."""
-    game = open_game()
-    game.start()
     width = game.page.viewport_size["width"]
 
     # The browser delivers `resize` on its next real frame, which the paused clock does not
@@ -122,5 +120,13 @@ def test_input_stays_visible_when_the_viewport_shrinks(open_game):
     expect(game.page.locator("html")).to_have_attribute(
         "style", re.compile(rf"--app-height:\s*{REDUCED_HEIGHT}px")
     )
+
+
+def test_input_stays_visible_when_the_viewport_shrinks(open_game):
+    game = open_game()
+    game.start()
+
+    shrink_viewport(game)
+
     assert_fully_visible(game, "#word-input")
     assert game.page.evaluate("window.scrollY") == 0

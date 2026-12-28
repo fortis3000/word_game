@@ -21,7 +21,7 @@ Welcome to the canonical documentation for the **Word Similarity Game** (`verbot
 
 ### Architectural Decisions (`docs/adr/`)
 
-- [ADR Index & Lifecycle](adr/README.md) — Immutable log of accepted architectural decisions (`0001`–`0008`) and supersession rules.
+- [ADR Index & Lifecycle](adr/README.md) — Immutable log of accepted architectural decisions (`0001`–`0009`) and supersession rules.
 - [ADR Template](adr/template.md) — Lightweight MADR template for new architectural decisions.
 
 ### Future Development Specifications (`docs/specs/`)
@@ -59,6 +59,7 @@ Every knowledge domain in this repository has exactly one authoritative owner. O
 | **Embedding Benchmark** data | [`benchmarks/embedding_quality/`](../benchmarks/embedding_quality) | First-party labels, reviewed in pull requests |
 | Evaluation KPI & verdict definitions | [`docs/architecture/api-and-data.md`](architecture/api-and-data.md#evaluation-kpis) | Computed by `src/evaluation/` |
 | **Live Duel** timing & capacity limits | [`src/game/duel.py`](../src/game/duel.py) | `DuelConfig`; explained in the API reference |
+| **Perk** prices, durations, recovery & **Gold Word** frequency | [`src/game/perks.py`](../src/game/perks.py) | `PerkConfig`; explained in the API reference |
 | **Similarity Score** thresholds | [`src/game/rules.py`](../src/game/rules.py) | Shared by the game and the evaluation |
 | Environment variable template & defaults | [`.env.example`](../.env.example) | Operational meanings live in the ops runbook |
 | Architectural decisions & trade-off history | [`docs/adr/README.md`](adr/README.md) | Individual ADRs are immutable once `Accepted` |

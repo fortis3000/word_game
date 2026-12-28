@@ -6,6 +6,13 @@ const DUEL_RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000];
 // After this long in the background, a socket that looks open may be dead.
 const DUEL_STALE_AFTER_HIDDEN_MS = 5000;
 
+// Costs and durations are not listed here: the server sends them with every `state`.
+const PERKS = {
+    block_word: { icon: '🔒', text: 'perkBlockWord' },
+    knock_out: { icon: '💫', text: 'perkKnockOut' },
+    extra_time: { icon: '⏱️', text: 'perkExtraTime' },
+};
+
 const duelStartActions = document.getElementById('duel-start-actions');
 const duelCreateBtn = document.getElementById('duel-create-btn');
 const duelJoinBtn = document.getElementById('duel-join-btn');
@@ -19,6 +26,10 @@ const opponentScoreEl = document.getElementById('opponent-score');
 const opponentLivesEl = document.getElementById('opponent-lives');
 const opponentTimeEl = document.getElementById('opponent-time');
 const opponentStatusEl = document.getElementById('opponent-status');
+const perkBar = document.getElementById('perk-bar');
+const perkBtns = perkBar.querySelectorAll('.perk-btn');
+const knockOutNotice = document.getElementById('knock-out-notice');
+const knockOutSecondsEl = document.getElementById('knock-out-seconds');
 
 // The running duel, or null in solo play. See enterDuel() for its fields.
 let duel = null;
@@ -39,6 +50,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.querySelectorAll('.duel-menu-btn').forEach(btn => {
         btn.addEventListener('click', exitDuel);
+    });
+
+    // Keep the focus in the input. Otherwise a tap closes the on-screen keyboard.
+    perkBar.addEventListener('mousedown', event => event.preventDefault());
+    perkBtns.forEach(btn => {
+        btn.addEventListener('click', () => pressPerk(btn.dataset.perk));
     });
 
     document.addEventListener('visibilitychange', () => {
@@ -141,7 +158,10 @@ function enterDuel(duelId, token) {
         state: null, // the last `state` message
         view: null, // the last screen shown, so that updates never switch screens twice
         nextCommandId: 1,
-        pending: null, // the command waiting for its answer
+        pending: null, // the Guess or Shuffle waiting for its answer
+        pendingPerk: null, // the same for a Perk, which can be sent during a slow Guess
+        perkTimer: null,
+        perkSeconds: 0, // seconds shown since the last `state` message
         countdownTimer: null,
         opponentTimer: null,
         opponentSeconds: 0,
@@ -167,7 +187,9 @@ function isDuelConnected() {
 function connectDuel() {
     clearTimeout(duel.reconnectTimer);
     dropDuelSocket();
-    duel.pending = null; // its answer, if any, was lost with the old connection
+    // Their answers, if any, were lost with the old connection.
+    duel.pending = null;
+    duel.pendingPerk = null;
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = new WebSocket(`${protocol}//${window.location.host}${duelUrl(duel.id)}/ws`);
@@ -207,6 +229,7 @@ function handleDuelClose(code) {
         const delay = DUEL_RECONNECT_DELAYS_MS[Math.min(duel.attempts, last)];
         duel.attempts += 1;
         duelReconnecting.classList.remove('hidden');
+        drawPerks(); // unavailable until the connection is back
         duel.reconnectTimer = setTimeout(connectDuel, delay);
     }
 }
@@ -226,17 +249,40 @@ function shuffleDuelWords() {
     sendDuelCommand({ type: 'shuffle' });
 }
 
+function pressPerk(perk) {
+    const refusal = perkRefusal(perk);
+    if (refusal) {
+        showDuelRefusal(refusal);
+        return;
+    }
+    duel.pendingPerk = { type: 'perk', id: duel.nextCommandId++, perk };
+    duel.socket.send(JSON.stringify(duel.pendingPerk));
+    drawPerks();
+}
+
 // --- Messages ---
 
-function handleDuelMessage(message) {
+// Returns the command that this message answers, which is then no longer pending.
+function takeAnsweredCommand(message) {
+    const { pending, pendingPerk } = duel;
+    if (pendingPerk && message.reply_to === pendingPerk.id) {
+        duel.pendingPerk = null;
+        return pendingPerk;
+    }
     // The server cannot name the command when it could not read the message at all.
-    const isAnswer = duel.pending
-        && (message.reply_to === duel.pending.id || message.code === 'bad_message');
-    const answered = isAnswer ? duel.pending : null;
-    if (answered) duel.pending = null;
+    if (pending && (message.reply_to === pending.id || message.code === 'bad_message')) {
+        duel.pending = null;
+        return pending;
+    }
+    return null;
+}
+
+function handleDuelMessage(message) {
+    const answered = takeAnsweredCommand(message);
 
     if (message.type === 'error') {
         showDuelCommandError(message.code, answered);
+        drawPerks(); // a refused Perk is no longer pending
     } else {
         renderDuel(message, answered);
     }
@@ -246,10 +292,24 @@ function showDuelCommandError(code, command) {
     if (code === 'internal_error') {
         // Nothing was lost, so keep the text for another try.
         showToast(duelText('submitError'), 'warning');
+    } else if (code === 'knocked_out') {
+        showDuelRefusal('perkKnockedOut'); // the text stays for later
+    } else if (code === 'word_blocked') {
+        showError();
+        showDuelRefusal('perkWordBlocked');
+    } else if (command && command.type === 'perk') {
+        showDuelRefusal(code === 'not_enough_score' ? 'perkNotEnough' : 'perkUnavailable');
     } else if (command && command.type === 'guess' && code !== 'not_active') {
         showError();
         clearSubmittedWord(command.word);
     }
+}
+
+// Repeated attempts must not pile up the same message.
+function showDuelRefusal(key) {
+    const text = duelText(key);
+    const isShown = [...toastContainer.children].some(toast => toast.textContent === text);
+    if (!isShown) showToast(text, 'warning');
 }
 
 // The player may already be typing the next word.
@@ -298,15 +358,19 @@ function renderDuelGame(state, previous, answered) {
     const sameWords = previousGame
         && previousGame.current_words.join('\n') === game.current_words.join('\n');
 
-    // An opponent update must not redraw this player's board.
-    if (answered || !sameWords) renderRound(game);
+    // Neither an opponent update nor a Perk may redraw this player's board.
+    const isRound = answered && answered.type !== 'perk';
+    if (isRound || !sameWords) renderRound(game);
     updateStats(game);
     renderOpponent(state.opponent);
+    renderPerks();
+    if (state.perk_event) announcePerk(state.perk_event);
 
     if (showDuelView('active', gameArea)) {
         wordInput.value = '';
         submitBtn.classList.remove('visible');
         opponentStrip.classList.remove('hidden');
+        perkBar.classList.remove('hidden');
         if (!state.you.finished) wordInput.focus();
     }
     if (answered && answered.type === 'guess') {
@@ -337,6 +401,104 @@ function renderOpponent(opponent) {
         duel.opponentSeconds = Math.max(0, duel.opponentSeconds - 1);
         opponentTimeEl.textContent = formatTime(duel.opponentSeconds);
     }, 1000);
+}
+
+// --- Perks ---
+
+// Restart the displayed countdowns from the last `state` message.
+function renderPerks() {
+    clearInterval(duel.perkTimer);
+    duel.perkSeconds = 0;
+    drawPerks();
+    if (!duel.state.you.perks) return;
+    duel.perkTimer = setInterval(() => {
+        duel.perkSeconds += 1;
+        drawPerks();
+    }, 1000);
+}
+
+// Show the current Perk state on the existing elements. Never redraws words or the input.
+function drawPerks() {
+    const perks = duel.state && duel.state.you.perks;
+    if (perks) perkBtns.forEach(btn => drawPerkButton(btn, perks));
+    drawWordMarks(perks);
+
+    const knockedOut = Boolean(perks && perks.knocked_out_seconds);
+    gameArea.classList.toggle('knocked-out', knockedOut);
+    knockOutNotice.classList.toggle('hidden', !knockedOut);
+    if (knockedOut) knockOutSecondsEl.textContent = effectSeconds(perks.knocked_out_seconds);
+}
+
+function drawPerkButton(btn, perks) {
+    const perk = btn.dataset.perk;
+    const offer = perks.offers[perk];
+    const name = duelText(PERKS[perk].text);
+    const wait = perkWaitSeconds(offer);
+
+    let price = perks.credits > 0 ? `★ ×${perks.credits}` : String(offer.cost);
+    if (wait > 0) price = duelText('perkWait').replace('{seconds}', wait);
+    btn.querySelector('.perk-name').textContent = `${PERKS[perk].icon} ${name}`;
+    btn.querySelector('.perk-price').textContent = price;
+
+    const hint = duelText(`${PERKS[perk].text}Hint`).replace('{seconds}', offer.seconds);
+    const cost = perks.credits > 0
+        ? duelText('perkPriceCredit').replace('{credits}', perks.credits)
+        : duelText('perkPricePoints').replace('{cost}', offer.cost);
+    btn.title = `${name}: ${hint}. ${cost}`;
+    btn.setAttribute('aria-label', btn.title);
+
+    // Not `disabled`: a tap on a disabled button would close the on-screen keyboard.
+    btn.setAttribute('aria-disabled', String(perkRefusal(perk) !== null));
+    btn.classList.toggle('pending', Boolean(duel.pendingPerk && duel.pendingPerk.perk === perk));
+}
+
+// Mark Gold Words and the blocked word. Positions follow `current_words`, like the elements.
+function drawWordMarks(perks) {
+    [...currentWordsList.children].forEach((item, position) => {
+        const isGold = Boolean(perks && perks.gold_positions.includes(position));
+        const isBlocked = Boolean(perks && perks.blocked && perks.blocked.position === position);
+        item.classList.toggle('gold-word', isGold);
+        item.classList.toggle('blocked-word', isBlocked);
+        // CSS shows it before the word, so that the text of the element stays the word.
+        if (isBlocked) item.dataset.blocked = effectSeconds(perks.blocked.seconds_remaining);
+        else delete item.dataset.blocked;
+
+        if (isBlocked) item.title = duelText('perkBlockedWord');
+        else if (isGold) item.title = duelText('perkGoldWord');
+        else item.removeAttribute('title');
+    });
+}
+
+// Why a Perk cannot be used now, as a text key, or null. The server has the last word.
+function perkRefusal(perk) {
+    if (!isDuelConnected()) return 'duelReconnecting';
+    const { you, opponent } = duel.state;
+    if (!you.perks) return 'perkUnavailable';
+    if (you.perks.knocked_out_seconds) return 'perkKnockedOut';
+    if (duel.pendingPerk) return 'perkPending';
+    const offer = you.perks.offers[perk];
+    const needsOpponent = perk !== 'extra_time';
+    if (needsOpponent && (!opponent.connected || opponent.finished)) return 'perkUnavailable';
+    if (perkWaitSeconds(offer) > 0) return 'perkUnavailable';
+    if (you.perks.credits === 0 && you.game.total_score < offer.cost) return 'perkNotEnough';
+    return null;
+}
+
+function perkWaitSeconds(offer) {
+    return Math.max(0, Math.ceil(offer.available_in) - duel.perkSeconds);
+}
+
+// Only the server ends an effect, so the display never reaches 0 on its own.
+function effectSeconds(seconds) {
+    return Math.max(1, Math.ceil(seconds) - duel.perkSeconds);
+}
+
+function announcePerk({ perk, by, seconds }) {
+    const { icon, text } = PERKS[perk];
+    const message = duelText(`${text}By${by === 'you' ? 'You' : 'Opponent'}`)
+        .replace('{seconds}', seconds);
+    const isAttack = by === 'opponent' && perk !== 'extra_time';
+    showToast(`${icon} ${duelText(text)}: ${message}`, isAttack ? 'warning' : 'info');
 }
 
 function showDuelCountdown(seconds) {
@@ -416,13 +578,16 @@ function endDuel() {
     duel.stopped = true;
     clearTimeout(duel.reconnectTimer);
     clearInterval(duel.opponentTimer);
+    clearInterval(duel.perkTimer);
     hideDuelCountdown();
     stopTimer();
     dropDuelSocket();
     duelReconnecting.classList.add('hidden');
     duelLeaveDialog.classList.add('hidden');
     opponentStrip.classList.add('hidden');
-    gameArea.classList.remove('duel-finished');
+    perkBar.classList.add('hidden');
+    knockOutNotice.classList.add('hidden');
+    gameArea.classList.remove('duel-finished', 'knocked-out');
     duel = null;
 }
 
@@ -531,6 +696,8 @@ function updateDuelText(lang) {
         'duel-leave-stay-btn': getText('duelLeaveStay', lang),
         'duel-result-own-label': getText('duelYou', lang),
         'duel-result-opponent-label': getText('duelOpponent', lang),
+        'knock-out-title': getText('perkKnockOutTitle', lang),
+        'knock-out-text': getText('perkKnockOutText', lang),
     };
     Object.entries(texts).forEach(([id, text]) => updateTextContent(id, text));
     document.querySelectorAll('.duel-menu-btn').forEach(btn => {

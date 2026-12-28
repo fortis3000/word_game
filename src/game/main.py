@@ -15,6 +15,10 @@ from src.data.loader import load_words, load_config
 logger = get_logger(__name__)
 
 
+class BlockedWordError(Exception):
+    """The Guess matches nothing but blocked Target Words."""
+
+
 class WordManager:
     """Manages the game state and word selection."""
 
@@ -127,8 +131,27 @@ class WordManager:
                 self.pause_start_time = None
             logger.info("Game resumed.")
 
+    def add_time(self, seconds: float) -> None:
+        """Extend the game clock."""
+        self.bonus_time += seconds
+        logger.info(f"Added {seconds}s to the clock. Total bonus: {self.bonus_time}")
+
+    def spend_points(self, cost: int) -> None:
+        """Take points off the score.
+
+        Raises:
+            ValueError: If not enough score.
+        """
+        if self.total_score < cost:
+            raise ValueError(f"Not enough score (need {cost}).")
+        self.total_score -= cost
+
     def process_guess(
-        self, similarities: List[float], threshold: float = 0.5, max_remove: int = 3
+        self,
+        similarities: List[float],
+        threshold: float = 0.5,
+        max_remove: int = 3,
+        blocked_ids: frozenset[int] = frozenset(),
     ) -> Tuple[List[str], List[str], int]:
         """Process user's guess and update game state.
 
@@ -136,9 +159,14 @@ class WordManager:
             similarities: List of similarity scores for current words
             threshold: Minimum similarity score to consider a match
             max_remove: Maximum number of words to remove
+            blocked_ids: Words that cannot be removed for now
 
         Returns:
             tuple: (removed_words, added_words, round_score)
+
+        Raises:
+            ValueError: If the guess is too similar to a current word.
+            BlockedWordError: If the guess matches only blocked words. Nothing changes.
         """
         if self.get_time_remaining() <= 0:
             logger.info("Time is up! Cannot process guess.")
@@ -156,6 +184,7 @@ class WordManager:
 
         # Remove most similar words
         removed_ids = set()
+        blocked_match = False
         round_score = 0
         # Re-apply similarity check in main.py
         for word_id, score in word_scores:
@@ -177,9 +206,16 @@ class WordManager:
                     f"Word '{self.all_words[word_id]}' (score: {score}) below threshold ({threshold}). Stopping further removals."
                 )
                 break
+            if word_id in blocked_ids:
+                blocked_match = True
+                continue
             removed_ids.add(word_id)
             round_score += int(score * 100)
             logger.debug(f"Word '{self.all_words[word_id]}' (score: {score}) marked for removal.")
+
+        if blocked_match and not removed_ids:
+            logger.info("Guess matches only blocked words. Nothing changed.")
+            raise BlockedWordError
 
         # Update current words
         self.current_words -= removed_ids
@@ -310,15 +346,17 @@ class WordGame:
         logger.info(f"Similarities calculated for '{user_word}': {similarities}")
         return similarities
 
-    async def play_round(self, user_word: str) -> GameState:
-        """Play one round of the game."""
+    async def play_round(
+        self, user_word: str, blocked_ids: frozenset[int] = frozenset()
+    ) -> GameState:
+        """Play one round of the game. Words in ``blocked_ids`` cannot be cleared by it."""
         logger.info(f"Starting game round with user word: '{user_word}'")
         current_words = self.manager.get_current_words()
         logger.debug(f"Current words in play for similarity calculation: {current_words}")
         similarities = await self.calculate_similarities(user_word, current_words)
 
         removed_words, added_words, round_score = self.manager.process_guess(
-            similarities, threshold=self.threshold
+            similarities, threshold=self.threshold, blocked_ids=blocked_ids
         )
         logger.info(
             f"Round finished. Words removed: {removed_words}, Words added: {added_words}, Score: {round_score}"

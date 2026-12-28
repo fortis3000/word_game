@@ -52,6 +52,7 @@ JSON text. `id` is an integer chosen by the client.
 | `{"type": "hello", "token": "..."}` | Must be the first message |
 | `{"type": "guess", "id": 1, "word": "..."}` | Submit a **Guess** (1 to 100 characters, trimmed and lowercased) |
 | `{"type": "shuffle", "id": 2}` | **Shuffle** the player's own board |
+| `{"type": "perk", "id": 3, "perk": "knock_out"}` | Use a **Perk**: `block_word`, `knock_out` or `extra_time` |
 | `{"type": "leave"}` | Leave on purpose |
 
 Commands of one player run one at a time, in order. `leave` does not wait for them.
@@ -63,8 +64,9 @@ Commands of one player run one at a time, in order. `leave` does not wait for th
 - `status`: `waiting`, `countdown`, `active` or `finished`.
 - `lang`, and `countdown_remaining` in seconds (`null` outside the countdown).
 - `reply_to`: the command `id` this message answers, or `null`.
-- `you`: `finished` and `game`, a `GameState`, or `null` before the start. Round fields are filled only when `reply_to` is set.
+- `you`: `finished`, `perks` (see [Perks](#perks)) and `game`, a `GameState`, or `null` before the start. Round fields are filled only when `reply_to` answers a **Guess** or **Shuffle**.
 - `opponent`: `joined`, `connected`, `finished`, `total_score`, `lives` and `time_remaining`. The last two are `null` before the start.
+- `perk_event`: `null`, or the **Perk** that was just used: `perk`, `by` (`you` or `opponent`) and `seconds`. It is set only in the message caused by the use.
 - `result`: `null` until the end, then `outcome` (`win`, `loss`, `draw`, `none`), `reason`, `your_score` and `opponent_score`.
 
 | `reason` | Cause | Winner |
@@ -75,7 +77,46 @@ Commands of one player run one at a time, in order. `leave` does not wait for th
 | `cancelled` | A player left before the start | None |
 | `expired` | The duel did not start before the invitation ended | None |
 
-`error` carries `reply_to` and a `code`: `too_similar`, `not_enough_score`, `not_active`, `bad_message` or `internal_error`. An error never changes score, **Lives** or board.
+`error` carries `reply_to` and a `code`. An error never changes score, **Perk Credits**, **Lives** or board.
+
+| `code` | Meaning |
+| --- | --- |
+| `too_similar` | The **Guess** is on screen or too similar to a **Target Word** |
+| `word_blocked` | The **Guess** matches only the blocked word |
+| `knocked_out` | The player is knocked out; every command except `leave` gets this |
+| `perk_unavailable` | The opponent is disconnected, finished, under the same effect, or recovering from it |
+| `not_enough_score` | Not enough points for **Shuffle**, or neither a **Perk Credit** nor enough points for a **Perk** |
+| `not_active` | The duel is not running, or the player has finished |
+| `bad_message` | Malformed message or unknown **Perk** |
+| `internal_error` | The **Guess** could not be scored |
+
+When several apply to a **Perk**, the order is `not_active`, `knocked_out`, `perk_unavailable`, `not_enough_score`.
+
+### Perks
+
+The rules are in `src/game/perks.py`. A **Perk** costs one **Perk Credit** if the player has one, and otherwise points. Only the server starts and ends effects.
+
+| **Perk** | Effect | Seconds | Price in points |
+| --- | --- | --- | --- |
+| `block_word` | One random **Target Word** of the opponent cannot be cleared; their **Shuffle** ends it early | `10` | `200` |
+| `knock_out` | The opponent can only `leave`; their clock keeps running | `5` | `200` |
+| `extra_time` | Extends the player's own clock | `+10` | `200` |
+
+- **Gold Words**: every `8`th card dealt after the opening ones, the same cards for both players. Clearing one with a **Guess** earns a **Perk Credit**; a **Shuffle** does not.
+- **Recovery**: the same effect can hit the same player again `10` seconds after its scheduled end, even if a **Shuffle** ended it early.
+- A **Guess** that is already being scored when an effect starts is not affected by it.
+
+`PerkConfig` in `src/game/perks.py` is the only place that defines these values. Clients display what they receive.
+
+`you.perks` is `null` unless the player is playing. Positions are indexes into `you.game.current_words` of the same message.
+
+- `credits`: number of **Perk Credits**.
+- `gold_positions`: positions of the **Gold Words** on the player's own board.
+- `blocked`: `null`, or `position` and `seconds_remaining` of the blocked word.
+- `knocked_out_seconds`: remaining seconds, or `null`.
+- `offers`: for each **Perk**, `cost` in points, `seconds`, and `available_in`, the seconds until it can hit this opponent again (`0` when ready).
+
+The `opponent` view shows none of this.
 
 ### Close Codes
 
@@ -89,7 +130,7 @@ Commands of one player run one at a time, in order. `leave` does not wait for th
 
 ### Limits
 
-`DuelConfig` in `src/game/duel.py` is the only place that defines them.
+`DuelConfig` in `src/game/duel.py` is the only place that defines them. Its `perks` field holds the [Perk settings](#perks).
 
 | Limit | Value |
 | --- | --- |
@@ -257,6 +298,7 @@ Exposed on `GET /metrics` (protected by HTTP Basic Auth) and scraped every `15s`
 | `game_errors_total` | `Counter` | `error_type`, `client_type` | `error_type` is strictly one of `session_not_found`, `invalid_move`, `internal_error` |
 | `game_words_submitted_total` | `Counter` | `client_type` | Submitted word text is logged in structured JSON logs, never placed in metric labels |
 | `game_duels_total` | `Counter` | `event` | `event` is `created`, `started`, or the `reason` a **Live Duel** ended; never a duel ID or **Seed** |
+| `game_perks_total` | `Counter` | `perk`, `payment` | `perk` is one of the three **Perks**, `payment` is `credit` or `points` |
 
 `get_client_type(user_agent)` maps the `User-Agent` header into four fixed buckets: `telegram`, `mobile_browser`, `desktop_browser`, and `unknown`.
 

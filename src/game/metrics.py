@@ -21,3 +21,8 @@ game_words_submitted_total = Counter(
 # event: created, started, or the reason a Live Duel ended (score, forfeit, abandoned,
 # cancelled, expired)
 game_duels_total = Counter("game_duels_total", "Total Live Duel lifecycle events", ["event"])
+
+# perk: block_word, knock_out or extra_time. payment: credit or points
+game_perks_total = Counter(
+    "game_perks_total", "Total Perks used in Live Duels", ["perk", "payment"]
+)

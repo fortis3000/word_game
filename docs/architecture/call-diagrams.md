@@ -386,19 +386,24 @@ sequenceDiagram
     D->>D: Take the lock of A's seat
     alt A is finished or the duel is not active
         D-->>A: error (reply_to 7, not_active)
+    else A is knocked out
+        D-->>A: error (reply_to 7, knocked_out), nothing changed
     else A is playing
-        D->>WG: await play_round(word)
+        D->>WG: await play_round(word, blocked_ids as of now)
         WG->>Emb: POST /v1/get_similarity
         Note over D,B: B's commands go on meanwhile
         alt Embedding Service fails
             D-->>A: error (reply_to 7, internal_error), nothing changed
         else Word too similar
             D-->>A: error (reply_to 7, too_similar), nothing changed
+        else Only the blocked word matches
+            D-->>A: error (reply_to 7, word_blocked), nothing changed
         else A finished or the duel ended while scoring
             D-->>A: error (reply_to 7, not_active), frozen score stands
         else Scored
             Emb-->>WG: similarity_score[]
             WG-->>D: GameState
+            D->>D: Add a Perk Credit for each cleared Gold Word
             D-->>A: state (reply_to 7, own board and round details)
             D-->>B: state (A's score, Lives and time, no words)
             D->>D: Wake the supervisor, because Bonus Time moved the deadline
@@ -438,4 +443,42 @@ sequenceDiagram
         end
     end
     D->>D: Keep the result for the retention time, then remove the duel
+```
+
+## 11. Live Duel: Use a Perk
+
+Illustrates a Knock-Out. Block Word follows the same path. Extra Time has no opponent check and no end, because it only moves A's own clock. Message fields are in [Perks](api-and-data.md#perks).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Player A (duel.js)
+    participant D as Duel (duel.py)
+    participant P as PlayerPerks (perks.py)
+    participant B as Player B (duel.js)
+
+    A->>D: perk (id 3, knock_out)
+    D->>D: Take the lock of A's seat only
+    alt A is not playing or is knocked out
+        D-->>A: error (reply_to 3, not_active or knocked_out)
+    else A may act
+        D->>P: A.use(knock_out, B, now), B is None if offline or finished
+        alt B cannot be hit, or A cannot pay
+            P-->>D: PerkUnavailableError or ValueError
+            D-->>A: error (reply_to 3, perk_unavailable or not_enough_score), nothing charged
+        else Allowed
+            P->>P: Take a Perk Credit or points, start the effect on B, without awaiting
+            P-->>D: credit or points
+            D->>D: game_perks_total.inc(), wake the supervisor for the new deadline
+            D-->>A: state (reply_to 3, perk_event by you)
+            D-->>B: state (knocked_out_seconds, perk_event by opponent)
+            opt B submits during the Knock-Out
+                B->>D: guess (id 9)
+                D-->>B: error (reply_to 9, knocked_out), the text is kept
+            end
+            D->>P: Supervisor: end_due_effects(now)
+            D-->>B: state (no longer knocked out)
+            D-->>A: state
+        end
+    end
 ```

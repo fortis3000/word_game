@@ -271,6 +271,7 @@ function updateStaticText(lang) {
     updateHTMLContent('how-to-play-rule3', getText('howToPlayRule3', lang));
     updateHTMLContent('how-to-play-rule4', getText('howToPlayRule4', lang));
     updateHTMLContent('how-to-play-rule5', getText('howToPlayRule5', lang));
+    updateHTMLContent('how-to-play-rule6', getText('howToPlayRule6', lang));
     updateHTMLContent('how-to-play-outro', getText('howToPlayOutro', lang));
 
     // Game Area

@@ -252,7 +252,7 @@ flowchart TD
 
 ## Process 5: Live Duel
 
-Covers inviting, joining, synchronized play, lost connections, and the result of a **Live Duel**. The server decides every transition. Messages and limits are in [API, Data & Metrics Reference](api-and-data.md#live-duels).
+Covers inviting, joining, synchronized play, **Perks**, lost connections, and the result of a **Live Duel**. The server decides every transition. Messages and limits are in [API, Data & Metrics Reference](api-and-data.md#live-duels).
 
 ```mermaid
 flowchart TD
@@ -281,6 +281,13 @@ flowchart TD
         S_DEAL["Deal Both Boards and\nStart Both Clocks in One Step"]
         S_EVENT{"What Happens Next?"}
         S_ROUND["Apply Existing Rules to Own Board\nPush Progress to Opponent"]
+        S_GOLD{"Guess Cleared\na Gold Word?"}
+        S_CREDIT["Add One Perk Credit"]
+        S_PERK{"Can Hit the Opponent\nand Can Be Paid?"}
+        S_PERK_NO["Refuse with a Reason\nNothing Is Charged"]
+        S_PERK_USE["Take a Perk Credit, Else Points\nStart Effect or Add Time in One Step\nTell Both Players"]
+        S_PERK_END["Effect Is Over: Tell Both Players\nSame Effect Can Hit Again After Recovery"]
+        S_HELD["Refuse with a Reason\nBoard, Score and Lives Unchanged"]
         S_FREEZE["Player Finished: Freeze Score"]
         S_BOTH{"Both Finished?"}
         S_GRACE{"Back Within\nGrace Period?"}
@@ -305,9 +312,16 @@ flowchart TD
     S_LEFT_EARLY -->|"No"| S_DEAL --> S_EVENT
     S_DEAL -.->|"Same 5 Target Words"| C_PLAY
     S_DEAL -.->|"Same 5 Target Words"| O_PLAY
-    C_PLAY -.->|"Guess or Shuffle"| S_EVENT
-    O_PLAY -.->|"Guess or Shuffle"| S_EVENT
-    S_EVENT -->|"Guess or Shuffle"| S_ROUND --> S_EVENT
+    C_PLAY -.->|"Guess, Shuffle or Perk"| S_EVENT
+    O_PLAY -.->|"Guess, Shuffle or Perk"| S_EVENT
+    S_EVENT -->|"Guess or Shuffle"| S_ROUND --> S_GOLD
+    S_GOLD -->|"Yes"| S_CREDIT --> S_EVENT
+    S_GOLD -->|"No"| S_EVENT
+    S_EVENT -->|"Command While Knocked Out, or Guess\nMatching Only the Blocked Word"| S_HELD --> S_EVENT
+    S_EVENT -->|"Perk"| S_PERK
+    S_PERK -->|"No"| S_PERK_NO --> S_EVENT
+    S_PERK -->|"Yes"| S_PERK_USE --> S_EVENT
+    S_EVENT -->|"Effect Time Is Up"| S_PERK_END --> S_EVENT
     S_EVENT -->|"No Lives, Time or Words Left"| S_FREEZE --> S_BOTH
     S_BOTH -->|"No"| S_EVENT
     S_BOTH -->|"Yes"| S_COMPARE --> S_SEND

@@ -1,0 +1,117 @@
+{
+    "tokens": {
+        "--bg": "Page",
+        "--surface": "Cards, score bar, input, toasts",
+        "--word-bg": "Target Words",
+        "--text": "Main text",
+        "--text-muted": "Labels, hints, icons",
+        "--border": "Input and outlined buttons",
+        "--primary": "Buttons, headings, new-word cue",
+        "--on-primary": "Text on Primary",
+        "--danger": "Lives, missed Guess, warnings",
+        "--on-danger": "Text on Danger",
+        "--success": "Points gained, final score",
+        "--focus": "Focus ring"
+    },
+    "fonts": [
+        { "name": "Nunito", "fallback": "sans-serif", "roles": ["heading", "body"] },
+        { "name": "Rubik", "fallback": "sans-serif", "roles": ["heading", "body"] },
+        { "name": "Golos Text", "fallback": "sans-serif", "roles": ["heading", "body"] },
+        { "name": "Noto Sans", "fallback": "sans-serif", "roles": ["heading", "body"] },
+        { "name": "Inter", "fallback": "sans-serif", "roles": ["heading", "body"] },
+        { "name": "Lora", "fallback": "serif", "roles": ["heading"] },
+        { "name": "Literata", "fallback": "serif", "roles": ["heading"] }
+    ],
+    "presets": {
+        "Sand": {
+            "light": {
+                "--bg": "#F5EEE1",
+                "--surface": "#FFFAF0",
+                "--word-bg": "#E8DBC5",
+                "--text": "#2E261E",
+                "--text-muted": "#66584A",
+                "--border": "#8C7963",
+                "--primary": "#7A4A21",
+                "--on-primary": "#FFFFFF",
+                "--danger": "#A8261C",
+                "--on-danger": "#FFFFFF",
+                "--success": "#1C655D",
+                "--focus": "#1D5A9E"
+            },
+            "dark": {
+                "--bg": "#1E1914",
+                "--surface": "#2A231C",
+                "--word-bg": "#3B3127",
+                "--text": "#F4EADA",
+                "--text-muted": "#BDAC96",
+                "--border": "#8F7D68",
+                "--primary": "#E3B982",
+                "--on-primary": "#2B1D0F",
+                "--danger": "#FF9E91",
+                "--on-danger": "#2B0F0B",
+                "--success": "#84D1C3",
+                "--focus": "#9CC8F7"
+            }
+        },
+        "Clay": {
+            "light": {
+                "--bg": "#F6ECE4",
+                "--surface": "#FFF8F3",
+                "--word-bg": "#EBD8CA",
+                "--text": "#31241F",
+                "--text-muted": "#6B564C",
+                "--border": "#92786A",
+                "--primary": "#94401F",
+                "--on-primary": "#FFFFFF",
+                "--danger": "#9C1C3C",
+                "--on-danger": "#FFFFFF",
+                "--success": "#1C655D",
+                "--focus": "#1D5A9E"
+            },
+            "dark": {
+                "--bg": "#201815",
+                "--surface": "#2C211D",
+                "--word-bg": "#3F2F28",
+                "--text": "#F6E9E1",
+                "--text-muted": "#C3AA9D",
+                "--border": "#967C6E",
+                "--primary": "#F0AC8A",
+                "--on-primary": "#30170B",
+                "--danger": "#FF9DB0",
+                "--on-danger": "#300A14",
+                "--success": "#84D1C3",
+                "--focus": "#9CC8F7"
+            }
+        },
+        "Olive": {
+            "light": {
+                "--bg": "#F1EEE2",
+                "--surface": "#FBF9F0",
+                "--word-bg": "#E0DCC6",
+                "--text": "#28281E",
+                "--text-muted": "#5C5A48",
+                "--border": "#817D66",
+                "--primary": "#4F5B22",
+                "--on-primary": "#FFFFFF",
+                "--danger": "#A8261C",
+                "--on-danger": "#FFFFFF",
+                "--success": "#1C655D",
+                "--focus": "#1D5A9E"
+            },
+            "dark": {
+                "--bg": "#1A1A14",
+                "--surface": "#25251D",
+                "--word-bg": "#343429",
+                "--text": "#F0EDDF",
+                "--text-muted": "#B5B19B",
+                "--border": "#868270",
+                "--primary": "#C6CF8C",
+                "--on-primary": "#1F2409",
+                "--danger": "#FF9E91",
+                "--on-danger": "#2B0F0B",
+                "--success": "#84D1C3",
+                "--focus": "#9CC8F7"
+            }
+        }
+    }
+}

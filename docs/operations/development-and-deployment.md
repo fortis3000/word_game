@@ -205,7 +205,7 @@ Commit both report files when they support a decision.
 
 ## Static Asset Cache Stamping and Cache Headers
 
-To avoid stale CSS/JS in browsers and Telegram WebViews without introducing a JS bundler, `scripts/stamp_cache.py` hashes `style.css`, `app.js`, `duel.js`, and `translations.js` (first 8 hex characters of MD5) and updates their `?h=<hash>` query strings in `src/game/static/index.html`.
+To avoid stale CSS/JS in browsers and Telegram WebViews without introducing a JS bundler, `scripts/stamp_cache.py` hashes `theme.css`, `style.css`, `theme.js`, `app.js`, `duel.js`, and `translations.js` (first 8 hex characters of MD5) and updates their `?h=<hash>` query strings in `src/game/static/index.html`.
 
 - Runs automatically during `docker/game.Dockerfile` build and inside the **Game API** FastAPI `lifespan` on startup/reload.
 - Can also be run manually after editing static assets:
@@ -213,6 +213,8 @@ To avoid stale CSS/JS in browsers and Telegram WebViews without introducing a JS
 ```bash
 uv run --no-sync python scripts/stamp_cache.py
 ```
+
+To change colors or fonts, follow the [Theme Guide](../theme.md).
 
 `cache_control_middleware` in `src/game/api.py` enforces two complementary caching rules:
 

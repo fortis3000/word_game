@@ -20,6 +20,7 @@ class GamePage:
         self.timer = page.locator("#time-remaining")
         self.shuffle_button = page.locator("#shuffle-btn")
         self.warning_toast = page.locator(".toast.warning")
+        self.miss_icon = page.locator(".miss-icon")
 
     def advance(self, seconds: float) -> None:
         """Move the browser clock forward, firing the timers that fall due."""
@@ -46,6 +47,8 @@ class GamePage:
         self.input.fill(word)
         with self.page.expect_response(lambda response: response.url.endswith("/play")):
             self.input.press("Enter")
+        # Wait until submitWord() has finished reading the response and updating the DOM/timers.
+        expect(self.input).to_have_value("")
 
     def open_help(self) -> None:
         with self.page.expect_response(lambda response: response.url.endswith("/pause")):

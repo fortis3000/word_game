@@ -1,0 +1,20 @@
+[
+    { "foreground": "--text", "background": "--bg", "minimum": 7 },
+    { "foreground": "--text", "background": "--surface", "minimum": 7 },
+    { "foreground": "--text", "background": "--word-bg", "minimum": 7 },
+    { "foreground": "--text-muted", "background": "--bg", "minimum": 4.5 },
+    { "foreground": "--text-muted", "background": "--surface", "minimum": 4.5 },
+    { "foreground": "--primary", "background": "--bg", "minimum": 4.5 },
+    { "foreground": "--primary", "background": "--surface", "minimum": 4.5 },
+    { "foreground": "--danger", "background": "--bg", "minimum": 4.5 },
+    { "foreground": "--danger", "background": "--surface", "minimum": 4.5 },
+    { "foreground": "--success", "background": "--bg", "minimum": 4.5 },
+    { "foreground": "--success", "background": "--surface", "minimum": 4.5 },
+    { "foreground": "--on-primary", "background": "--primary", "minimum": 4.5 },
+    { "foreground": "--on-danger", "background": "--danger", "minimum": 4.5 },
+    { "foreground": "--border", "background": "--bg", "minimum": 3 },
+    { "foreground": "--border", "background": "--surface", "minimum": 3 },
+    { "foreground": "--focus", "background": "--bg", "minimum": 3 },
+    { "foreground": "--focus", "background": "--surface", "minimum": 3 },
+    { "foreground": "--primary", "background": "--word-bg", "minimum": 3 }
+]

@@ -50,6 +50,13 @@ const toastContainer = document.getElementById('toast-container');
 let timerInterval = null;
 let currentTimeRemaining = 0;
 
+const ERROR_VISIBLE_MS = 1500;
+let errorTimer = null;
+
+const TOAST_ICONS = {
+    info: 'info', success: 'check', warning: 'triangle-alert', error: 'triangle-alert'
+};
+
 // Init — iOS viewport management
 // On iOS Safari, the keyboard does NOT resize the layout viewport.
 // position:fixed elements are anchored to the layout viewport, NOT the visual viewport.
@@ -100,7 +107,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('resize', setViewportHeight);
     
     // Block ALL page-level scrolling.
-    // Allow scrolling inside .words-container and .modal-content only.
+    // Allow scrolling inside .words-container and .scrollable-screen only.
     document.addEventListener('touchmove', (e) => {
         if (!e.target.closest('.words-container') && !e.target.closest('.scrollable-screen')) {
             e.preventDefault();
@@ -127,7 +134,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     langBtns.forEach(btn => {
         btn.addEventListener('click', () => {
-            selectLanguage(btn.dataset.lang, btn);
+            selectLanguage(btn.dataset.lang);
         });
     });
 
@@ -170,15 +177,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (urlLang && ['en', 'de', 'ru'].includes(urlLang)) {
         selectedLang = urlLang;
 
-        langBtns.forEach(b => {
-            b.style.border = 'none';
-            b.style.opacity = '0.7';
-
-            if (b.dataset.lang === urlLang) {
-                b.style.border = '2px solid var(--accent)';
-                b.style.opacity = '1';
-            }
-        });
+        markSelectedLanguage(urlLang);
 
         // Auto-click start logic
         updateStaticText(selectedLang);
@@ -205,7 +204,7 @@ document.addEventListener('DOMContentLoaded', () => {
         setTimeout(() => {
             const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
             const key = isMac ? '⌘' : 'Ctrl';
-            showToast(`💡 Tip: Use ${key} + / ${key} − to scale the game to your liking`, 'info');
+            showToast(`Tip: Use ${key} + / ${key} − to scale the game to your liking`, 'info', 'lightbulb');
             localStorage.setItem('zoomHintShown', '1');
         }, 1500);
     }
@@ -214,20 +213,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
-function selectLanguage(lang, btn) {
+// Pass null to select none.
+function markSelectedLanguage(lang) {
+    langBtns.forEach(btn => {
+        btn.setAttribute('aria-pressed', String(btn.dataset.lang === lang));
+    });
+}
+
+function selectLanguage(lang) {
     try {
         if (!lang) return;
         selectedLang = lang;
 
-        // Highlight button
-        langBtns.forEach(b => {
-            b.style.border = 'none';
-            b.style.opacity = '0.7';
-        });
-        if (btn) {
-            btn.style.border = '2px solid var(--accent)';
-            btn.style.opacity = '1';
-        }
+        markSelectedLanguage(lang);
 
         // Show start button and instruction
         if (startActions) {
@@ -247,9 +245,11 @@ function selectLanguage(lang, btn) {
 }
 
 function updateStaticText(lang) {
+    document.documentElement.lang = lang;
+
     // Main Screen
     if (startBtn) startBtn.textContent = getText('startBtn', lang);
-    if (howToPlayBtn) howToPlayBtn.title = getText('howToPlayBtn', lang);
+    nameIconButton(howToPlayBtn, getText('howToPlayBtn', lang));
 
     // Tutorial
     updateTextContent('tutorial-title', getText('tutorialTitle', lang));
@@ -284,6 +284,7 @@ function updateStaticText(lang) {
 
     // buttons
     wordInput.placeholder = getText('placeholder', lang);
+    wordInput.setAttribute('aria-label', getText('wordInputLabel', lang));
 
     // Game Over / Summary Static
     updateTextContent('final-score-label', getText('finalScore', lang));
@@ -295,13 +296,16 @@ function updateStaticText(lang) {
     restartBtn.textContent = getText('playAgain', lang);
     backToMenuBtn.textContent = getText('mainMenu', lang);
     summaryBackBtn.textContent = getText('backToMenu', lang);
+    closeInstructionsBtn.textContent = getText('back', lang);
 
-    if (shareScoreBtnGameover) shareScoreBtnGameover.textContent = getText('shareScore', lang);
-    if (shareScoreBtnSummary) shareScoreBtnSummary.textContent = getText('shareScore', lang);
+    updateTextContent('share-score-label-gameover', getText('shareScore', lang));
+    updateTextContent('share-score-label-summary', getText('shareScore', lang));
 
-    // Tooltips
-    if (shuffleBtn) shuffleBtn.title = getText('shuffleTooltip', lang);
-    if (infoBtn) infoBtn.title = getText('infoTooltip', lang);
+    // Icon buttons
+    nameIconButton(shuffleBtn, getText('shuffleTooltip', lang));
+    nameIconButton(infoBtn, getText('infoTooltip', lang));
+    nameIconButton(quitBtn, getText('quit', lang));
+    nameIconButton(submitBtn, getText('submit', lang));
 
     // Document Title
     document.title = getText('gameTitle', lang);
@@ -315,6 +319,12 @@ function updateStaticText(lang) {
 function updateTextContent(id, text) {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
+}
+
+// A tooltip alone is not a reliable name for screen readers.
+function nameIconButton(btn, name) {
+    btn.title = name;
+    btn.setAttribute('aria-label', name);
 }
 
 function updateHTMLContent(id, html) {
@@ -340,10 +350,7 @@ function showMainMenu() {
     selectedLang = null;
     startActions.classList.add('hidden');
     duelStartActions.classList.add('hidden');
-    langBtns.forEach(b => {
-        b.style.border = 'none';
-        b.style.opacity = '1';
-    });
+    markSelectedLanguage(null);
 }
 
 async function openHowToPlay() {
@@ -521,10 +528,13 @@ function showSummaryScreen(stats) {
 }
 
 function showError() {
+    clearTimeout(errorTimer); // of an earlier miss, which would hide this one too soon
+    wordInput.classList.remove('input-error', 'shake');
+    void wordInput.offsetWidth; // restarts the shake animation
     wordInput.classList.add('input-error', 'shake');
-    setTimeout(() => {
+    errorTimer = setTimeout(() => {
         wordInput.classList.remove('input-error', 'shake');
-    }, 500);
+    }, ERROR_VISIBLE_MS);
 }
 
 async function submitWord() {
@@ -582,15 +592,16 @@ async function submitWord() {
     }
 }
 
-function showToast(message, type = 'info') {
+function showToast(message, type = 'info', icon = TOAST_ICONS[type]) {
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
-    toast.textContent = message;
+    toast.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#icon-${icon}" /></svg>`;
+    toast.append(message);
 
     toastContainer.appendChild(toast);
 
     setTimeout(() => {
-        toast.style.animation = 'fadeOut 0.3s ease-out forwards';
+        toast.classList.add('leaving');
         setTimeout(() => {
             toast.remove();
         }, 300);
@@ -602,12 +613,18 @@ function updateUI(state) {
     updateStats(state);
 }
 
+const WORD_MARK_ICONS = [['gold', 'star'], ['blocked', 'lock']].map(([mark, icon]) => {
+    return `<svg class="icon ${mark}-icon" aria-hidden="true"><use href="#icon-${icon}" /></svg>`;
+}).join('');
+
 // Redraw the Target Words and the points of the last round.
 function renderRound(state) {
     currentWordsList.innerHTML = '';
     state.current_words.forEach(word => {
         const li = document.createElement('li');
-        li.textContent = word;
+        // CSS shows an icon while the word is marked in a Live Duel (drawWordMarks in duel.js).
+        li.innerHTML = WORD_MARK_ICONS;
+        li.append(word);
         li.className = 'word-item';
 
         if (state.added_words && state.added_words.includes(word)) {

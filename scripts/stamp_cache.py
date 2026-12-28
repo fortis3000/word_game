@@ -9,9 +9,17 @@ INDEX_FILE = STATIC_DIR / "index.html"
 
 # Mapping of asset filename to its path and placeholder/regex pattern
 ASSETS = {
+    "theme.css": {
+        "path": STATIC_DIR / "css" / "theme.css",
+        "pattern": r"theme\.css\?h=([a-f0-9]+|__THEME_CSS_HASH__)",
+    },
     "style.css": {
         "path": STATIC_DIR / "css" / "style.css",
         "pattern": r"style\.css\?h=([a-f0-9]+|__CSS_HASH__)",
+    },
+    "theme.js": {
+        "path": STATIC_DIR / "js" / "theme.js",
+        "pattern": r"theme\.js\?h=([a-f0-9]+|__THEME_JS_HASH__)",
     },
     "app.js": {
         "path": STATIC_DIR / "js" / "app.js",

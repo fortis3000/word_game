@@ -6,12 +6,103 @@
     <meta name="viewport"
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Word Similarity Game</title>
-    <link rel="stylesheet" href="/css/style.css?h=f20ba993">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+    <!-- theme.css loads its fonts from these two servers -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/css/theme.css?h=09840067">
+    <link rel="stylesheet" href="/css/style.css?h=c4ff9dc6">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="/js/theme.js?h=46cf98c9"></script>
 </head>
 
 <body>
+    <!-- Icons from Lucide (https://lucide.dev), ISC License: https://lucide.dev/license -->
+    <svg class="hidden" aria-hidden="true">
+        <symbol id="icon-check" viewBox="0 0 24 24">
+            <path d="M20 6 9 17l-5-5" />
+        </symbol>
+        <symbol id="icon-circle-x" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" />
+            <path d="m15 9-6 6" />
+            <path d="m9 9 6 6" />
+        </symbol>
+        <symbol id="icon-heart" viewBox="0 0 24 24">
+            <path
+                d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+        </symbol>
+        <symbol id="icon-help" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+            <path d="M12 17h.01" />
+        </symbol>
+        <symbol id="icon-info" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 16v-4" />
+            <path d="M12 8h.01" />
+        </symbol>
+        <symbol id="icon-lightbulb" viewBox="0 0 24 24">
+            <path
+                d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+            <path d="M9 18h6" />
+            <path d="M10 22h4" />
+        </symbol>
+        <symbol id="icon-lock" viewBox="0 0 24 24">
+            <rect width="18" height="11" x="3" y="11" rx="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </symbol>
+        <symbol id="icon-quit" viewBox="0 0 24 24">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" x2="9" y1="12" y2="12" />
+        </symbol>
+        <symbol id="icon-send" viewBox="0 0 24 24">
+            <line x1="22" x2="11" y1="2" y2="13" />
+            <polygon points="22 2 15 22 11 13 2 9 22 2" />
+        </symbol>
+        <symbol id="icon-shuffle" viewBox="0 0 24 24">
+            <polyline points="16 3 21 3 21 8" />
+            <line x1="4" x2="21" y1="20" y2="3" />
+            <polyline points="21 16 21 21 16 21" />
+            <line x1="15" x2="21" y1="15" y2="21" />
+            <line x1="4" x2="9" y1="4" y2="9" />
+        </symbol>
+        <symbol id="icon-star" viewBox="0 0 24 24">
+            <polygon
+                points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+        </symbol>
+        <symbol id="icon-swords" viewBox="0 0 24 24">
+            <polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5" />
+            <line x1="13" x2="19" y1="19" y2="13" />
+            <line x1="16" x2="20" y1="16" y2="20" />
+            <line x1="19" x2="21" y1="21" y2="19" />
+            <polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5" />
+            <line x1="5" x2="9" y1="14" y2="18" />
+            <line x1="7" x2="4" y1="17" y2="20" />
+            <line x1="3" x2="5" y1="19" y2="21" />
+        </symbol>
+        <symbol id="icon-timer" viewBox="0 0 24 24">
+            <line x1="10" x2="14" y1="2" y2="2" />
+            <line x1="12" x2="15" y1="14" y2="11" />
+            <circle cx="12" cy="14" r="8" />
+        </symbol>
+        <symbol id="icon-triangle-alert" viewBox="0 0 24 24">
+            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+            <path d="M12 9v4" />
+            <path d="M12 17h.01" />
+        </symbol>
+        <symbol id="icon-trophy" viewBox="0 0 24 24">
+            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+            <path d="M4 22h16" />
+            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+        </symbol>
+        <symbol id="icon-zap" viewBox="0 0 24 24">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+        </symbol>
+    </svg>
+
     <div class="container">
         <!-- Content same as above -->
         <main id="start-screen" class="screen-center">
@@ -20,9 +111,15 @@
             </header>
 
             <div class="menu-actions" style="margin-bottom: 2rem; justify-content: center; flex-wrap: wrap;">
-                <button class="primary-btn lang-btn" data-lang="en" style="width: auto; margin-bottom: 0;">EN</button>
-                <button class="primary-btn lang-btn" data-lang="de" style="width: auto; margin-bottom: 0;">DE</button>
-                <button class="primary-btn lang-btn" data-lang="ru" style="width: auto; margin-bottom: 0;">РУ</button>
+                <button class="lang-btn" data-lang="en" lang="en" aria-label="English" aria-pressed="false">
+                    <svg class="icon lang-check" aria-hidden="true"><use href="#icon-check" /></svg>EN
+                </button>
+                <button class="lang-btn" data-lang="de" lang="de" aria-label="Deutsch" aria-pressed="false">
+                    <svg class="icon lang-check" aria-hidden="true"><use href="#icon-check" /></svg>DE
+                </button>
+                <button class="lang-btn" data-lang="ru" lang="ru" aria-label="Русский" aria-pressed="false">
+                    <svg class="icon lang-check" aria-hidden="true"><use href="#icon-check" /></svg>РУ
+                </button>
             </div>
 
             <div class="tutorial-wrapper">
@@ -34,18 +131,15 @@
             </div> -->
 
             <div class="start-actions hidden" id="start-actions">
-                <button id="how-to-play-btn" class="icon-btn" title="How to Play" style="width: 3rem; height: 3rem;">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="10" />
-                        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-                        <line x1="12" x2="12.01" y1="17" y2="17" />
-                    </svg>
+                <button id="how-to-play-btn" class="icon-btn" title="How to Play" aria-label="How to Play">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-help" /></svg>
                 </button>
                 <button id="start-btn" class="primary-btn large-btn">Start Game</button>
             </div>
             <div class="duel-start-actions hidden" id="duel-start-actions">
-                <button id="duel-create-btn" class="secondary-btn">Live Duel ⚔️</button>
+                <button id="duel-create-btn" class="secondary-btn">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-swords" /></svg><span id="duel-create-label">Live Duel</span>
+                </button>
             </div>
         </main>
 
@@ -54,7 +148,10 @@
                 <div class="score-item">
                     <span class="label" id="lives-label">Lives</span>
                     <div class="lives-wrapper">
-                        <div id="lives-heart" class="lives-heart">♥</div>
+                        <div id="lives-heart" class="lives-heart">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-heart" /></svg>
+                            <svg class="icon lives-heart-fill" aria-hidden="true"><use href="#icon-heart" /></svg>
+                        </div>
                         <span id="lives-count" class="lives-count">x5</span>
                     </div>
                 </div>
@@ -69,20 +166,19 @@
                         <span id="round-score" class="value-mini"></span>
                     </div>
                 </div>
-                <button id="quit-btn" class="icon-btn" title="Quit">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                        <polyline points="16 17 21 12 16 7" />
-                        <line x1="21" x2="9" y1="12" y2="12" />
-                    </svg>
+                <button id="quit-btn" class="icon-btn" title="Quit" aria-label="Quit">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-quit" /></svg>
                 </button>
             </div>
 
             <div id="opponent-strip" class="opponent-strip hidden">
                 <span id="opponent-label" class="opponent-label">Opponent</span>
                 <span id="opponent-score" class="opponent-value">0</span>
-                <span id="opponent-lives" class="opponent-value">♥ x5</span>
+                <span class="opponent-value opponent-lives">
+                    <span id="opponent-lives-label" class="visually-hidden">Lives</span>
+                    <svg class="icon" aria-hidden="true"><use href="#icon-heart" /></svg>
+                    <span id="opponent-lives">x5</span>
+                </span>
                 <span id="opponent-time" class="opponent-value">2:00</span>
                 <span id="opponent-status" class="opponent-status"></span>
             </div>
@@ -92,16 +188,16 @@
             <div class="words-container">
                 <!-- Replaces the words while the player is knocked out -->
                 <div id="knock-out-notice" class="knock-out-notice hidden">
-                    <span class="knock-out-icon" aria-hidden="true">💫</span>
+                    <svg class="icon knock-out-icon" aria-hidden="true"><use href="#icon-zap" /></svg>
                     <strong id="knock-out-title"></strong>
                     <span id="knock-out-text"></span>
                     <span id="knock-out-seconds" class="knock-out-seconds"></span>
                 </div>
                 <div class="section current-words">
-
-                    <div id="current-words-list" class="word-cloud">
+                    <!-- The role keeps the list a list in Safari, which ignores lists without bullets -->
+                    <ul id="current-words-list" class="word-cloud" role="list">
                         <!-- Words injected here -->
-                    </div>
+                    </ul>
                 </div>
             </div>
 
@@ -109,52 +205,51 @@
                 <!-- Live Duel only -->
                 <div id="perk-bar" class="perk-bar hidden">
                     <button type="button" class="perk-btn" data-perk="block_word">
-                        <span class="perk-name"></span><span class="perk-price"></span>
+                        <span class="perk-name"></span>
+                        <span class="perk-price">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-lock" /></svg>
+                            <svg class="icon perk-credit hidden" aria-hidden="true"><use href="#icon-star" /></svg>
+                            <span class="perk-cost"></span>
+                        </span>
                     </button>
                     <button type="button" class="perk-btn" data-perk="knock_out">
-                        <span class="perk-name"></span><span class="perk-price"></span>
+                        <span class="perk-name"></span>
+                        <span class="perk-price">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-zap" /></svg>
+                            <svg class="icon perk-credit hidden" aria-hidden="true"><use href="#icon-star" /></svg>
+                            <span class="perk-cost"></span>
+                        </span>
                     </button>
                     <button type="button" class="perk-btn" data-perk="extra_time">
-                        <span class="perk-name"></span><span class="perk-price"></span>
+                        <span class="perk-name"></span>
+                        <span class="perk-price">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-timer" /></svg>
+                            <svg class="icon perk-credit hidden" aria-hidden="true"><use href="#icon-star" /></svg>
+                            <span class="perk-cost"></span>
+                        </span>
                     </button>
                 </div>
                 <div class="input-area">
-                    <button id="info-btn" class="icon-btn" title="Info" style="flex-shrink: 0;">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="12" cy="12" r="10" />
-                            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-                            <line x1="12" x2="12.01" y1="17" y2="17" />
-                        </svg>
+                    <button id="info-btn" class="icon-btn" title="Help" aria-label="Help" style="flex-shrink: 0;">
+                        <svg class="icon" aria-hidden="true"><use href="#icon-help" /></svg>
                     </button>
                     <div class="word-input-container">
-                        <input type="text" id="word-input"
+                        <input type="text" id="word-input" aria-label="Your word"
                             placeholder="Type a word close to one or several on the screen..." autocomplete="off"
                             enterkeyhint="send">
-                        <button id="submit-btn" class="icon-btn submit-inside-btn" title="Submit">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-                                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <line x1="22" x2="11" y1="2" y2="13" />
-                                <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                            </svg>
+                        <button id="submit-btn" class="icon-btn submit-inside-btn" title="Submit"
+                            aria-label="Submit">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-send" /></svg>
                         </button>
+                        <svg class="icon miss-icon" aria-hidden="true"><use href="#icon-circle-x" /></svg>
                     </div>
-                    <button id="shuffle-btn" class="icon-btn" title="Shuffle Words (Cost: 200)" style="flex-shrink: 0;">
-                        <div style="display: flex; flex-direction: column; align-items: center; gap: 0.1rem;">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-                                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <polyline points="16 3 21 3 21 8" />
-                                <line x1="4" x2="21" y1="20" y2="3" />
-                                <polyline points="21 16 21 21 16 21" />
-                                <line x1="15" x2="21" y1="15" y2="21" />
-                                <line x1="4" x2="9" y1="4" y2="9" />
-                            </svg>
-                            <span style="font-size: 0.7rem; font-weight: 600;">200</span>
-                        </div>
+                    <button id="shuffle-btn" class="icon-btn" title="Shuffle Words (Cost: 200)"
+                        aria-label="Shuffle Words (Cost: 200)" style="flex-shrink: 0;">
+                        <span class="shuffle-cost">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-shuffle" /></svg>
+                            200
+                        </span>
                     </button>
-                </div>
-                <div class="feedback-area">
-                    <!-- Removed list removed per user request -->
                 </div>
             </div>
         </main>
@@ -196,7 +291,10 @@
         </main>
 
         <main id="duel-result-screen" class="hidden screen-center duel-screen">
-            <h2 id="duel-result-title"></h2>
+            <h2 class="result-title">
+                <svg class="icon hidden" id="duel-result-trophy" aria-hidden="true"><use href="#icon-trophy" /></svg>
+                <span id="duel-result-title"></span>
+            </h2>
             <p id="duel-result-reason" class="duel-text"></p>
             <div id="duel-result-scores" class="stats-grid">
                 <div class="stat-item">
@@ -234,7 +332,9 @@
             </div>
             <div class="game-over-actions">
                 <button id="restart-btn" class="primary-btn large-btn">Play Again</button>
-                <button id="share-score-btn-gameover" class="secondary-btn">Share Score 🏆</button>
+                <button id="share-score-btn-gameover" class="secondary-btn">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-trophy" /></svg><span id="share-score-label-gameover">Share Score</span>
+                </button>
                 <button id="back-to-menu-btn" class="secondary-btn">Main Menu</button>
             </div>
         </main>
@@ -253,7 +353,9 @@
             </div>
             <div class="menu-actions column">
                 <button id="summary-back-btn" class="primary-btn">Back to Menu</button>
-                <button id="share-score-btn-summary" class="secondary-btn">Share Score 🏆</button>
+                <button id="share-score-btn-summary" class="secondary-btn">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-trophy" /></svg><span id="share-score-label-summary">Share Score</span>
+                </button>
             </div>
         </main>
 
@@ -279,9 +381,9 @@
 
         <div id="toast-container"></div>
     </div>
-    <script src="/js/translations.js?h=cd81338a"></script>
-    <script src="/js/app.js?h=847e9b60"></script>
-    <script src="/js/duel.js?h=9ead13e4"></script>
+    <script src="/js/translations.js?h=97013191"></script>
+    <script src="/js/app.js?h=feb2cbf1"></script>
+    <script src="/js/duel.js?h=70f1261d"></script>
 </body>
 
 </html>

@@ -15,6 +15,7 @@ This directory is the Single Source of Truth (SSOT) for durable architectural de
 | [0007](0007-live-duels-over-websockets.md) | Live Duels over WebSockets with In-Memory State | Accepted | 2026-12-27 |
 | [0008](0008-bounded-disk-usage-on-a-single-server.md) | Bounded Disk Usage on a Single Small Server | Accepted | 2026-12-27 |
 | [0009](0009-timed-perk-effects-between-players.md) | Timed, Server-Owned Perk Effects Between Players | Accepted | 2026-12-28 |
+| [0010](0010-replaceable-theme-file-and-local-workbench.md) | One Replaceable Theme File and a Local Theme Workbench | Accepted | 2026-12-28 |
 
 ## Lifecycle and Governance
 

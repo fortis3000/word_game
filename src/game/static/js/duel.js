@@ -1,4 +1,4 @@
-// Live Duel client — loaded after app.js, whose screens and helpers it reuses.
+// Live Duel client — loaded after theme.js and app.js, whose screens and helpers it reuses.
 // The server decides everything; this file only shows the last `state` message.
 const DUEL_API_BASE = '/api/duel';
 const DUEL_CLOSE = { BAD_TOKEN: 4401, UNKNOWN_DUEL: 4404, REPLACED: 4409 };
@@ -8,9 +8,9 @@ const DUEL_STALE_AFTER_HIDDEN_MS = 5000;
 
 // Costs and durations are not listed here: the server sends them with every `state`.
 const PERKS = {
-    block_word: { icon: '🔒', text: 'perkBlockWord' },
-    knock_out: { icon: '💫', text: 'perkKnockOut' },
-    extra_time: { icon: '⏱️', text: 'perkExtraTime' },
+    block_word: { icon: 'lock', text: 'perkBlockWord' },
+    knock_out: { icon: 'zap', text: 'perkKnockOut' },
+    extra_time: { icon: 'timer', text: 'perkExtraTime' },
 };
 
 const duelStartActions = document.getElementById('duel-start-actions');
@@ -293,10 +293,10 @@ function showDuelCommandError(code, command) {
         // Nothing was lost, so keep the text for another try.
         showToast(duelText('submitError'), 'warning');
     } else if (code === 'knocked_out') {
-        showDuelRefusal('perkKnockedOut'); // the text stays for later
+        showDuelRefusal('perkKnockedOut', 'zap'); // the text stays for later
     } else if (code === 'word_blocked') {
         showError();
-        showDuelRefusal('perkWordBlocked');
+        showDuelRefusal('perkWordBlocked', 'lock');
     } else if (command && command.type === 'perk') {
         showDuelRefusal(code === 'not_enough_score' ? 'perkNotEnough' : 'perkUnavailable');
     } else if (command && command.type === 'guess' && code !== 'not_active') {
@@ -306,10 +306,10 @@ function showDuelCommandError(code, command) {
 }
 
 // Repeated attempts must not pile up the same message.
-function showDuelRefusal(key) {
+function showDuelRefusal(key, icon) {
     const text = duelText(key);
     const isShown = [...toastContainer.children].some(toast => toast.textContent === text);
-    if (!isShown) showToast(text, 'warning');
+    if (!isShown) showToast(text, 'warning', icon);
 }
 
 // The player may already be typing the next word.
@@ -386,7 +386,7 @@ function renderDuelGame(state, previous, answered) {
 
 function renderOpponent(opponent) {
     opponentScoreEl.textContent = opponent.total_score;
-    opponentLivesEl.textContent = `♥ x${opponent.lives}`;
+    opponentLivesEl.textContent = `x${opponent.lives}`;
     duel.opponentSeconds = Math.floor(opponent.time_remaining);
     opponentTimeEl.textContent = formatTime(duel.opponentSeconds);
 
@@ -435,10 +435,11 @@ function drawPerkButton(btn, perks) {
     const name = duelText(PERKS[perk].text);
     const wait = perkWaitSeconds(offer);
 
-    let price = perks.credits > 0 ? `★ ×${perks.credits}` : String(offer.cost);
+    let price = perks.credits > 0 ? `×${perks.credits}` : String(offer.cost);
     if (wait > 0) price = duelText('perkWait').replace('{seconds}', wait);
-    btn.querySelector('.perk-name').textContent = `${PERKS[perk].icon} ${name}`;
-    btn.querySelector('.perk-price').textContent = price;
+    btn.querySelector('.perk-name').textContent = name;
+    btn.querySelector('.perk-cost').textContent = price;
+    btn.querySelector('.perk-credit').classList.toggle('hidden', wait > 0 || perks.credits === 0);
 
     const hint = duelText(`${PERKS[perk].text}Hint`).replace('{seconds}', offer.seconds);
     const cost = perks.credits > 0
@@ -459,7 +460,7 @@ function drawWordMarks(perks) {
         const isBlocked = Boolean(perks && perks.blocked && perks.blocked.position === position);
         item.classList.toggle('gold-word', isGold);
         item.classList.toggle('blocked-word', isBlocked);
-        // CSS shows it before the word, so that the text of the element stays the word.
+        // CSS shows it next to the lock, so that the text of the element stays the word.
         if (isBlocked) item.dataset.blocked = effectSeconds(perks.blocked.seconds_remaining);
         else delete item.dataset.blocked;
 
@@ -498,7 +499,7 @@ function announcePerk({ perk, by, seconds }) {
     const message = duelText(`${text}By${by === 'you' ? 'You' : 'Opponent'}`)
         .replace('{seconds}', seconds);
     const isAttack = by === 'opponent' && perk !== 'extra_time';
-    showToast(`${icon} ${duelText(text)}: ${message}`, isAttack ? 'warning' : 'info');
+    showToast(`${duelText(text)}: ${message}`, isAttack ? 'warning' : 'info', icon);
 }
 
 function showDuelCountdown(seconds) {
@@ -523,6 +524,14 @@ function hideDuelCountdown() {
 // --- End ---
 
 function showDuelResult(result) {
+    renderDuelResult(result, duel.state.you.game !== null);
+    forgetDuelToken(duel.id);
+    endDuel();
+    wordInput.blur(); // closes the on-screen keyboard
+    showScreen(duelResultScreen);
+}
+
+function renderDuelResult(result, played) {
     const titles = { win: 'duelWin', loss: 'duelLoss', draw: 'duelDraw', none: 'duelNoWinner' };
     const reasons = {
         score: '',
@@ -532,18 +541,14 @@ function showDuelResult(result) {
         expired: 'duelExpired',
     };
     const reasonKey = reasons[result.reason];
-    const played = duel.state.you.game !== null;
 
+    const trophy = document.getElementById('duel-result-trophy');
+    trophy.classList.toggle('hidden', result.outcome !== 'win');
     updateTextContent('duel-result-title', duelText(titles[result.outcome]));
     updateTextContent('duel-result-reason', reasonKey ? duelText(reasonKey) : '');
     updateTextContent('duel-result-own', result.your_score);
     updateTextContent('duel-result-opponent', result.opponent_score);
     document.getElementById('duel-result-scores').classList.toggle('hidden', !played);
-
-    forgetDuelToken(duel.id);
-    endDuel();
-    wordInput.blur(); // closes the on-screen keyboard
-    showScreen(duelResultScreen);
 }
 
 function showDuelNotice(key) {
@@ -599,10 +604,6 @@ function exitDuel() {
 }
 
 // --- Sharing ---
-
-function isInTelegram() {
-    return Boolean(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
-}
 
 async function shareDuelLink() {
     const url = duelLinkInput.value;
@@ -678,7 +679,7 @@ function forgetDuelToken(duelId) {
 // Called by updateStaticText() in app.js.
 function updateDuelText(lang) {
     const texts = {
-        'duel-create-btn': getText('duelCreate', lang),
+        'duel-create-label': getText('duelCreate', lang),
         'duel-waiting-title': getText('duelTitle', lang),
         'duel-share-btn': getText('duelShare', lang),
         'duel-copy-btn': getText('duelCopy', lang),
@@ -690,6 +691,7 @@ function updateDuelText(lang) {
         'duel-notice-title': getText('duelTitle', lang),
         'duel-reconnecting': getText('duelReconnecting', lang),
         'opponent-label': getText('duelOpponent', lang),
+        'opponent-lives-label': getText('lives', lang),
         'duel-finished-note': getText('duelFinishedNote', lang),
         'duel-leave-question': getText('duelLeaveQuestion', lang),
         'duel-leave-confirm-btn': getText('duelLeaveConfirm', lang),

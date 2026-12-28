@@ -31,6 +31,7 @@ Higher levels check the wiring. Do not repeat rule permutations there.
 | `make test-e2e` | The three default browser profiles |
 | `make test-e2e-iphone` | One browser profile |
 | `make serve-fake` | The game with the fake Embedding Service on port 8080 |
+| `make theme-workbench` | The **Theme Workbench** on port 8090 (see the [Theme Guide](theme.md)) |
 | `make mutation-test` | Mutation testing of the core game rules |
 | `make check-images` | Builds all Docker images, checks their contents and prints their sizes (needs Docker) |
 
@@ -147,6 +148,9 @@ For the browser items you can use `make serve-fake` and open `http://<computer's
 - [ ] Switching to another app on the waiting screen and returning keeps the **Live Duel** open.
 - [ ] Reloading during a **Live Duel** resumes it. Losing the network for longer than the grace period gives the opponent the win.
 - [ ] In Telegram, sharing a **Live Duel** link leaves the Mini App usable, and the link can be opened from the chat to join.
+- [ ] In the browser, the game follows the light or dark setting of the device, also when it changes during play.
+- [ ] In Telegram, the game follows the Telegram theme, also when it differs from the device setting.
+- [ ] With the largest system text size, all screens stay readable and all buttons can be reached.
 
 Record each run, for example in the pull request or release notes:
 

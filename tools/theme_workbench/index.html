@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Theme Workbench</title>
+    <link rel="stylesheet" href="workbench.css">
+</head>
+
+<body>
+    <header>
+        <h1>Theme Workbench</h1>
+        <p id="draft-status" role="status">Loading…</p>
+    </header>
+
+    <main>
+        <section class="preview" aria-labelledby="preview-heading">
+            <h2 id="preview-heading">Preview</h2>
+            <div class="toolbar">
+                <fieldset id="lang-choice">
+                    <legend>Language</legend>
+                    <label><input type="radio" name="lang" value="en" checked> English</label>
+                    <label><input type="radio" name="lang" value="de"> Deutsch</label>
+                    <label><input type="radio" name="lang" value="ru"> Русский</label>
+                </fieldset>
+                <fieldset id="width-choice">
+                    <legend>Width</legend>
+                    <label><input type="radio" name="width" value="phone" checked> Phone</label>
+                    <label><input type="radio" name="width" value="desktop"> Desktop</label>
+                </fieldset>
+            </div>
+            <div id="state-buttons" class="states"></div>
+            <div class="frames">
+                <figure>
+                    <figcaption>Light</figcaption>
+                    <div class="frame-box"><iframe id="frame-light" title="Game preview, light"></iframe></div>
+                </figure>
+                <figure>
+                    <figcaption>Dark</figcaption>
+                    <div class="frame-box"><iframe id="frame-dark" title="Game preview, dark"></iframe></div>
+                </figure>
+            </div>
+        </section>
+
+        <div class="editor">
+            <section aria-labelledby="start-heading">
+                <h2 id="start-heading">Start from</h2>
+                <div id="start-buttons" class="buttons"></div>
+                <p class="hint">A preset replaces the colors only. “Shipped” also resets the fonts and text size.</p>
+            </section>
+
+            <section aria-labelledby="colors-heading">
+                <h2 id="colors-heading">Colors</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Token</th>
+                            <th scope="col">Light</th>
+                            <th scope="col">Dark</th>
+                        </tr>
+                    </thead>
+                    <tbody id="color-rows"></tbody>
+                </table>
+            </section>
+
+            <section aria-labelledby="fonts-heading">
+                <h2 id="fonts-heading">Fonts and text size</h2>
+                <fieldset id="heading-fonts">
+                    <legend>Heading font</legend>
+                </fieldset>
+                <fieldset id="body-fonts">
+                    <legend>Body font</legend>
+                </fieldset>
+                <p class="hint">The samples need access to Google Fonts. Without it, a fallback font is shown.</p>
+                <label for="text-size">Base text size: <output id="text-size-value" for="text-size"></output></label>
+                <input type="range" id="text-size" min="100" max="130" step="5">
+            </section>
+
+            <section aria-labelledby="contrast-heading">
+                <h2 id="contrast-heading">Contrast</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Pair</th>
+                            <th scope="col">Minimum</th>
+                            <th scope="col">Light</th>
+                            <th scope="col">Dark</th>
+                        </tr>
+                    </thead>
+                    <tbody id="contrast-rows"></tbody>
+                </table>
+            </section>
+
+            <section aria-labelledby="export-heading">
+                <h2 id="export-heading">Export</h2>
+                <p id="export-warning" role="status"></p>
+                <p>Replace <code>src/game/static/css/theme.css</code> with this file.</p>
+                <div class="buttons">
+                    <button type="button" id="copy-btn">Copy</button>
+                    <button type="button" id="download-btn">Download theme.css</button>
+                    <span id="export-status" role="status"></span>
+                </div>
+                <textarea id="export-css" aria-label="theme.css" rows="12" readonly spellcheck="false"></textarea>
+            </section>
+        </div>
+    </main>
+    <script src="workbench.js"></script>
+</body>
+
+</html>

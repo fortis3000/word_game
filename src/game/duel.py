@@ -4,7 +4,8 @@ This module knows nothing about HTTP or WebSockets. It reaches players through t
 ``Connection`` interface, so transport concerns stay in ``src/game/duel_socket.py``.
 
 All state changes happen on one event loop. Only scoring a Guess awaits, and it holds the
-seat's lock, so every other method runs without interruption.
+seat's lock, so every other method runs without interruption. A Perk therefore pays and takes
+effect in one step, and never waits for the lock of the opponent's seat.
 """
 
 import asyncio
@@ -25,8 +26,14 @@ from pydantic import (
     field_validator,
 )
 
-from src.game.main import GameState, WordGame, WordManager
-from src.game.metrics import game_duels_total, game_errors_total, game_words_submitted_total
+from src.game.main import BlockedWordError, GameState, WordGame, WordManager
+from src.game.metrics import (
+    game_duels_total,
+    game_errors_total,
+    game_perks_total,
+    game_words_submitted_total,
+)
+from src.game.perks import Perk, PerkConfig, PerkUnavailableError, PlayerPerks
 from src.shared.embedding_client import EmbeddingClient
 from src.utils.logger import get_logger
 
@@ -45,6 +52,7 @@ class DuelConfig:
     hello_timeout_seconds: float = 5
     outbox_size: int = 32  # messages waiting for a slow receiver
     inbox_size: int = 16  # commands waiting for a slow Embedding Service
+    perks: PerkConfig = PerkConfig()
 
 
 class CloseCode:
@@ -119,11 +127,18 @@ class ShuffleCommand(BaseModel):
     id: StrictInt
 
 
+class PerkCommand(BaseModel):
+    type: Literal["perk"]
+    id: StrictInt
+    perk: Perk
+
+
 class LeaveCommand(BaseModel):
     type: Literal["leave"]
 
 
-Command = GuessCommand | ShuffleCommand | LeaveCommand
+PlayCommand = GuessCommand | ShuffleCommand | PerkCommand
+Command = PlayCommand | LeaveCommand
 _command_adapter: TypeAdapter[Command] = TypeAdapter(
     Annotated[Command, Field(discriminator="type")]
 )
@@ -132,7 +147,14 @@ _command_adapter: TypeAdapter[Command] = TypeAdapter(
 # --- Messages to a player ---
 
 ErrorCode = Literal[
-    "too_similar", "not_enough_score", "not_active", "bad_message", "internal_error"
+    "too_similar",
+    "word_blocked",
+    "knocked_out",
+    "perk_unavailable",
+    "not_enough_score",
+    "not_active",
+    "bad_message",
+    "internal_error",
 ]
 
 
@@ -142,9 +164,31 @@ class ErrorMessage(BaseModel):
     code: ErrorCode
 
 
+class PerkOffer(BaseModel):
+    cost: int
+    seconds: float
+    available_in: float
+
+
+class BlockedWordView(BaseModel):
+    position: int
+    seconds_remaining: float
+
+
+class PerksView(BaseModel):
+    """Positions are indexes into ``current_words`` of the same message."""
+
+    credits: int
+    gold_positions: list[int]
+    blocked: BlockedWordView | None
+    knocked_out_seconds: float | None
+    offers: dict[Perk, PerkOffer]
+
+
 class OwnView(BaseModel):
     finished: bool
     game: GameState | None
+    perks: PerksView | None
 
 
 class OpponentView(BaseModel):
@@ -156,6 +200,14 @@ class OpponentView(BaseModel):
     total_score: int
     lives: int | None
     time_remaining: float | None
+
+
+class PerkEvent(BaseModel):
+    """A Perk that was just used. Never add the blocked word here."""
+
+    perk: Perk
+    by: Literal["you", "opponent"]
+    seconds: float
 
 
 class ResultView(BaseModel):
@@ -175,6 +227,7 @@ class StateMessage(BaseModel):
     reply_to: int | None
     you: OwnView
     opponent: OpponentView
+    perk_event: PerkEvent | None
     result: ResultView | None
 
 
@@ -215,6 +268,7 @@ class _Seat:
         self.connection: Connection | None = None
         self.grace_deadline: float | None = None
         self.game: WordGame | None = None
+        self.perks: PlayerPerks | None = None  # exists together with the game
         self.final_state: GameState | None = None
         self.lock = asyncio.Lock()
 
@@ -325,9 +379,7 @@ class Duel:
             self._finish(EndReason.FORFEIT, winner=self._other(seat))
         self._broadcast()
 
-    async def _play(
-        self, seat: _Seat, link: "PlayerLink", command: GuessCommand | ShuffleCommand
-    ) -> None:
+    async def _play(self, seat: _Seat, link: "PlayerLink", command: PlayCommand) -> None:
         """Run one command. The seat lock keeps scores aligned with the board they are for."""
         async with seat.lock:
             if not link.is_current:
@@ -339,7 +391,16 @@ class Duel:
                 link.send_error(command.id, "not_active")
                 return
 
-            assert seat.game is not None
+            assert seat.game is not None and seat.perks is not None
+            now = time.monotonic()
+            if seat.perks.seconds_left(Perk.KNOCK_OUT, now) > 0:
+                link.send_error(command.id, "knocked_out")
+                return
+            if isinstance(command, PerkCommand):
+                self._use_perk(seat, link, command, now)
+                return
+
+            cards = frozenset(seat.game.manager.current_words)
             try:
                 if isinstance(command, GuessCommand):
                     game_words_submitted_total.labels(client_type=link.client_type).inc()
@@ -347,9 +408,15 @@ class Duel:
                         "Word submitted",
                         extra={"word": command.word, "client_type": link.client_type},
                     )
-                    state = await seat.game.play_round(command.word)
+                    # An effect that starts while this Guess is being scored does not affect it.
+                    blocked = seat.perks.blocked_cards(now)
+                    state = await seat.game.play_round(command.word, blocked_ids=blocked)
+                    seat.perks.collect_gold(cards - seat.game.manager.current_words)
                 else:
                     state = await seat.game.shuffle_words()
+            except BlockedWordError:
+                link.send_error(command.id, "word_blocked")
+                return
             except ValueError:
                 if isinstance(command, ShuffleCommand):
                     link.send_error(command.id, "not_enough_score")
@@ -375,6 +442,27 @@ class Duel:
             self._changed.set()
             self._broadcast(acting=seat, reply_to=command.id, round_state=state)
 
+    def _use_perk(self, seat: _Seat, link: "PlayerLink", command: PerkCommand, now: float) -> None:
+        """Pay and apply in one step. Must not await, nor touch the opponent's board."""
+        assert seat.perks is not None
+        opponent = self._other(seat)
+        reachable = opponent.connection is not None and self._is_playing(opponent)
+        try:
+            payment = seat.perks.use(command.perk, opponent.perks if reachable else None, now)
+        except PerkUnavailableError:
+            link.send_error(command.id, "perk_unavailable")
+            return
+        except ValueError:
+            link.send_error(command.id, "not_enough_score")
+            return
+        game_perks_total.labels(perk=command.perk.value, payment=payment).inc()
+        logger.info(
+            "Perk used",
+            extra={"duel_id": self.id, "perk": command.perk.value, "payment": payment},
+        )
+        self._changed.set()
+        self._broadcast(acting=seat, reply_to=command.id, perk=command.perk)
+
     # --- Rules ---
 
     def _is_playing(self, seat: _Seat) -> bool:
@@ -398,6 +486,7 @@ class Duel:
             manager.init_game(seed=self._seed)
         for seat, manager in zip(self._seats, managers):
             seat.game = WordGame(manager, self._embedding_client)
+            seat.perks = PlayerPerks(self._config.perks, manager)
         self.status = DuelStatus.ACTIVE
         game_duels_total.labels(event="started").inc()
 
@@ -442,6 +531,9 @@ class Duel:
         # Clocks come first: a disconnected player whose time ran out keeps their score.
         changed = self._finish_expired_games()
         for seat in self._seats:
+            if self._is_playing(seat) and seat.perks and seat.perks.end_due_effects(now):
+                changed = True
+        for seat in self._seats:
             if not self._is_playing(seat) or seat.grace_deadline is None:
                 continue
             if now < seat.grace_deadline:
@@ -465,6 +557,9 @@ class Duel:
                 deadlines.append(now + seat.game.manager.get_time_remaining())
                 if seat.grace_deadline is not None:
                     deadlines.append(seat.grace_deadline)
+                effect_end = seat.perks.next_deadline() if seat.perks else None
+                if effect_end is not None:
+                    deadlines.append(effect_end)
         return min(deadlines, default=now)
 
     async def _supervise(self) -> None:
@@ -492,7 +587,7 @@ class Duel:
                 self._broadcast()
                 continue
             try:
-                # Any change can move the next deadline, for example Bonus Time.
+                # Any change can move the next deadline, for example Bonus Time or a Perk.
                 async with asyncio.timeout(max(0.0, self._next_deadline(now) - now)):
                     await self._changed.wait()
             except TimeoutError:
@@ -505,8 +600,12 @@ class Duel:
         acting: _Seat | None = None,
         reply_to: int | None = None,
         round_state: GameState | None = None,
+        perk: Perk | None = None,
     ) -> None:
-        """Send every connected player their own view. Only ``acting`` sees round details."""
+        """Send every connected player their own view. Only ``acting`` sees round details.
+
+        ``perk`` is the Perk that ``acting`` just used. Both players are told.
+        """
         for seat in self._seats:
             if not seat.connection:
                 continue
@@ -514,6 +613,12 @@ class Duel:
                 message = self._view(seat, reply_to, round_state)
             else:
                 message = self._view(seat)
+            if perk:
+                message.perk_event = PerkEvent(
+                    perk=perk,
+                    by="you" if seat is acting else "opponent",
+                    seconds=self._config.perks.seconds(perk),
+                )
             seat.connection.send(message.model_dump(mode="json"))
 
     def _view(
@@ -529,7 +634,11 @@ class Duel:
             lang=self.lang,
             countdown_remaining=countdown_remaining,
             reply_to=reply_to,
-            you=OwnView(finished=seat.finished, game=round_state or seat.state()),
+            you=OwnView(
+                finished=seat.finished,
+                game=round_state or seat.state(),
+                perks=self._perks_view(seat),
+            ),
             opponent=OpponentView(
                 joined=opponent.joined,
                 connected=opponent.connection is not None,
@@ -538,7 +647,34 @@ class Duel:
                 lives=opponent_state.lives if opponent_state else None,
                 time_remaining=opponent_state.time_remaining if opponent_state else None,
             ),
+            perk_event=None,
             result=self._result_for(seat),
+        )
+
+    def _perks_view(self, seat: _Seat) -> PerksView | None:
+        opponent = self._other(seat)
+        if not self._is_playing(seat) or seat.perks is None or opponent.perks is None:
+            return None
+        now = time.monotonic()
+        config = self._config.perks
+        position = seat.perks.blocked_position(now)
+        blocked = None
+        if position is not None:
+            seconds = seat.perks.seconds_left(Perk.BLOCK_WORD, now)
+            blocked = BlockedWordView(position=position, seconds_remaining=seconds)
+        return PerksView(
+            credits=seat.perks.credits,
+            gold_positions=seat.perks.gold_positions,
+            blocked=blocked,
+            knocked_out_seconds=seat.perks.seconds_left(Perk.KNOCK_OUT, now) or None,
+            offers={
+                perk: PerkOffer(
+                    cost=config.cost(perk),
+                    seconds=config.seconds(perk),
+                    available_in=opponent.perks.available_in(perk, now),
+                )
+                for perk in Perk
+            },
         )
 
     def _result_for(self, seat: _Seat) -> ResultView | None:

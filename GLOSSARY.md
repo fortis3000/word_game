@@ -28,6 +28,18 @@ _Avoid_: Multiplayer mode, duel room
 A real-time contest between exactly two players who start together on identical **Decks**, each in their own **Game Session**, see each other's progress live, and receive one server-decided result.
 _Avoid_: Match, room, lobby, multiplayer mode
 
+**Perk**:
+A one-time action in a **Live Duel** that hinders the opponent for a few seconds (Block Word, Knock-Out) or extends the player's own clock (Extra Time).
+_Avoid_: Power-up, booster, bonus, ability
+
+**Gold Word**:
+A highlighted **Target Word** in a **Live Duel** that earns one **Perk Credit** when cleared.
+_Avoid_: Bonus word, special word
+
+**Perk Credit**:
+The right to use one **Perk** without paying points.
+_Avoid_: Token, coin, charge
+
 **Guess**:
 A player-submitted word (trimmed and lowercased) scored for semantic closeness against every current **Target Word**.
 _Avoid_: Answer, move, input string

@@ -245,7 +245,7 @@ The authoritative template and defaults live in [`.env.example`](../../.env.exam
 curl -u "${PROMETHEUS_USER}:${PROMETHEUS_PASSWORD}" http://localhost:80/metrics
 ```
 
-- **Prometheus UI**: open `http://127.0.0.1:9090` on the Docker host (or via SSH port forwarding) to inspect scrape target health (`game-app:8080`, configured in [`configs/prometheus.yml`](../../configs/prometheus.yml)) and query `http_requests_total`, `http_request_duration_seconds`, `game_words_submitted_total`, `game_errors_total`, and `game_duels_total`.
+- **Prometheus UI**: open `http://127.0.0.1:9090` on the Docker host (or via SSH port forwarding) to inspect scrape target health (`game-app:8080`, configured in [`configs/prometheus.yml`](../../configs/prometheus.yml)) and query `http_requests_total`, `http_request_duration_seconds`, `game_words_submitted_total`, `game_errors_total`, `game_duels_total`, and `game_perks_total`.
 
 ## Disk Usage
 

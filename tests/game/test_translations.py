@@ -28,4 +28,4 @@ def test_every_string_used_by_the_ui_exists():
 
     for script in ("app.js", "duel.js"):
         source = (JS_DIR / script).read_text(encoding="utf-8")
-        assert set(re.findall(r"getText\('(\w+)'", source)) <= known
+        assert set(re.findall(r"(?:getText|duelText)\('(\w+)'", source)) <= known

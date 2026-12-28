@@ -2,7 +2,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from src.game.main import GameState, WordGame, WordManager
+from src.game.main import BlockedWordError, GameState, WordGame, WordManager
 from src.shared.embedding_client import EmbeddingClient
 from tests.support.clock import FakeClock
 
@@ -425,6 +425,78 @@ def test_word_manager_accepts_a_guess_with_less_than_a_second_left(sample_words,
     assert removed == ["apple"]
 
 
+def test_word_manager_added_time_extends_the_clock_repeatedly(sample_words, clock):
+    manager = manager_holding_first_five(sample_words, deck=[])
+
+    manager.add_time(10)
+    manager.add_time(5)
+
+    assert manager.get_time_remaining() == 135
+
+
+def test_word_manager_spends_points_down_to_exactly_zero(sample_words):
+    manager = manager_holding_first_five(sample_words, deck=[])
+    manager.total_score = 350
+
+    manager.spend_points(150)
+    assert manager.total_score == 200
+    manager.spend_points(200)
+    assert manager.total_score == 0
+
+
+def test_word_manager_refuses_to_spend_more_points_than_there_are(sample_words):
+    manager = manager_holding_first_five(sample_words, deck=[])
+    manager.total_score = 199
+
+    with pytest.raises(ValueError, match="Not enough score"):
+        manager.spend_points(200)
+
+    assert manager.total_score == 199
+
+
+def test_word_manager_blocked_word_stays_while_other_matches_clear(sample_words, clock):
+    manager = manager_holding_first_five(sample_words, deck=[5, 6, 7, 8])
+
+    # The blocked word matches best and must not use up one of the three removals.
+    removed, added, round_score = manager.process_guess(
+        [0.95, 0.9, 0.8, 0.7, 0.1], threshold=0.6, blocked_ids=frozenset({0})
+    )
+
+    assert sorted(removed) == ["banana", "grape", "orange"]
+    assert len(added) == 3
+    assert 0 in manager.current_words
+    assert round_score == 90 + 80 + 70
+    assert manager.get_time_remaining() == 126
+    assert manager.lives == 5
+
+
+def test_word_manager_guess_matching_only_the_blocked_word_changes_nothing(sample_words, clock):
+    manager = manager_holding_first_five(sample_words, deck=[5, 6, 7])
+
+    with pytest.raises(BlockedWordError):
+        manager.process_guess([0.6, 0.1, 0.1, 0.1, 0.1], threshold=0.6, blocked_ids=frozenset({0}))
+
+    assert manager.current_words == {0, 1, 2, 3, 4}
+    assert (manager.lives, manager.total_score) == (5, 0)
+    assert manager.get_time_remaining() == 120
+    assert manager.deck == [5, 6, 7]
+
+
+def test_word_manager_guess_missing_the_blocked_word_too_costs_a_life(sample_words):
+    manager = manager_holding_first_five(sample_words, deck=[5, 6, 7])
+
+    manager.process_guess([0.1] * 5, threshold=0.6, blocked_ids=frozenset({0}))
+
+    assert manager.lives == 4
+
+
+def test_word_manager_blocked_word_itself_is_still_too_similar(sample_words):
+    manager = manager_holding_first_five(sample_words, deck=[5, 6, 7])
+
+    with pytest.raises(ValueError, match="too similar"):
+        manager.process_guess([1.0, 0.1, 0.1, 0.1, 0.1], threshold=0.6, blocked_ids=frozenset({0}))
+
+
 @pytest.mark.asyncio
 async def test_word_game_shuffle_reports_no_round_score(sample_words):
     manager = manager_holding_first_five(sample_words, deck=[5, 6, 7, 8, 9])
@@ -520,6 +592,7 @@ async def test_word_game_play_round(mock_word_manager, mock_embedding_client):
     mock_word_manager.process_guess.assert_called_once_with(
         [TEST_SIMILARITY_HIGH, TEST_SIMILARITY_MEDIUM, TEST_SIMILARITY_LOW],
         threshold=TEST_SIMILARITY_THRESHOLD,
+        blocked_ids=frozenset(),
     )
     mock_word_manager.is_game_over.assert_called_once()
 

@@ -120,6 +120,36 @@ def test_rejected_commands_are_answered_and_the_connection_stays_open(client, cr
         assert first.receive_json()["you"]["game"]["lives"] == 4
 
 
+def test_a_perk_bought_with_points_is_announced_to_both_players(client, create):
+    duel_id, first_token = create()
+    second_token = join(client, duel_id)
+
+    with (
+        client.websocket_connect(ws_path(duel_id)) as first,
+        client.websocket_connect(ws_path(duel_id)) as second,
+    ):
+        first.send_json({"type": "hello", "token": first_token})
+        second.send_json({"type": "hello", "token": second_token})
+        receive_until(first, is_active)
+        receive_until(second, is_active)
+        first.send_json({"type": "guess", "id": 1, "word": "matchthree"})
+        assert first.receive_json()["you"]["game"]["total_score"] == 270
+        assert second.receive_json()["perk_event"] is None
+
+        first.send_json({"type": "perk", "id": 2, "perk": "freeze"})
+        assert first.receive_json() == {"type": "error", "reply_to": 2, "code": "bad_message"}
+        first.send_json({"type": "perk", "id": 3, "perk": "knock_out"})
+
+        answer = first.receive_json()
+        assert answer["reply_to"] == 3
+        assert answer["you"]["game"]["total_score"] == 70
+        assert answer["perk_event"] == {"perk": "knock_out", "by": "you", "seconds": 5}
+        update = second.receive_json()
+        assert update["perk_event"] == {"perk": "knock_out", "by": "opponent", "seconds": 5}
+        second.send_json({"type": "guess", "id": 1, "word": "matchone"})
+        assert second.receive_json()["code"] == "knocked_out"
+
+
 def test_reconnecting_with_the_same_token_restores_the_seat(client, create):
     duel_id, first_token = create()
     second_token = join(client, duel_id)

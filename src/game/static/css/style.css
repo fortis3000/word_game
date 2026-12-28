@@ -1006,3 +1006,138 @@ input[type="text"].duel-link {
     font-size: 0.85rem;
     pointer-events: none;
 }
+
+/* Live Duel: Perks */
+.perk-bar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.4rem;
+}
+
+.perk-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    padding: 0.3rem 0.2rem;
+    border: 1px solid var(--primary-purple);
+    border-radius: 0.5rem;
+    background: rgba(139, 92, 246, 0.15);
+    color: var(--text-main);
+    font-family: var(--font-main);
+    line-height: 1.25;
+    cursor: pointer;
+}
+
+.perk-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.perk-price {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.perk-btn[aria-disabled="true"] {
+    border-style: dashed;
+    border-color: var(--secondary);
+    background: transparent;
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.perk-btn.pending {
+    opacity: 0.8;
+    cursor: progress;
+}
+
+/* The marks are generated content: an icon next to the color, and no new elements. */
+.word-item.gold-word {
+    border-color: #fbbf24;
+    color: #fde68a;
+}
+
+.word-item.gold-word::before {
+    content: "★";
+    margin-right: 0.35rem;
+}
+
+.word-item.blocked-word {
+    border: 1px dashed var(--accent);
+    opacity: 0.75;
+}
+
+.word-item.blocked-word::before {
+    content: "🔒 " attr(data-blocked);
+    margin-right: 0.35rem;
+    font-size: 0.85em;
+    font-variant-numeric: tabular-nums;
+}
+
+.word-item.gold-word.blocked-word::before {
+    content: "★ 🔒 " attr(data-blocked);
+}
+
+.knocked-out .current-words {
+    display: none;
+}
+
+.knock-out-notice {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0.5rem 1rem;
+    border: 2px solid var(--accent);
+    border-radius: 0.75rem;
+    background: var(--card-bg);
+    text-align: center;
+    line-height: 1.35;
+}
+
+.knock-out-icon {
+    font-size: 1.5rem;
+}
+
+.knock-out-seconds {
+    font-size: 1.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Keep the Perk names readable in every language on narrow phones. */
+@media (max-width: 380px) {
+    .perk-bar {
+        gap: 0.25rem;
+    }
+
+    .perk-btn {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .perk-name {
+        font-size: 0.7rem;
+        letter-spacing: -0.02em;
+    }
+}
+
+/* With the on-screen keyboard open, every line counts. */
+@media (max-height: 500px) {
+    .perk-btn {
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: center;
+        column-gap: 0.3rem;
+        padding: 0.15rem 0.2rem;
+    }
+
+    .knock-out-icon {
+        display: none;
+    }
+}

@@ -6,7 +6,7 @@
     <meta name="viewport"
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Word Similarity Game</title>
-    <link rel="stylesheet" href="/css/style.css?h=de3d2535">
+    <link rel="stylesheet" href="/css/style.css?h=f20ba993">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
@@ -90,6 +90,13 @@
             <p id="duel-finished-note" class="duel-finished-note"></p>
 
             <div class="words-container">
+                <!-- Replaces the words while the player is knocked out -->
+                <div id="knock-out-notice" class="knock-out-notice hidden">
+                    <span class="knock-out-icon" aria-hidden="true">💫</span>
+                    <strong id="knock-out-title"></strong>
+                    <span id="knock-out-text"></span>
+                    <span id="knock-out-seconds" class="knock-out-seconds"></span>
+                </div>
                 <div class="section current-words">
 
                     <div id="current-words-list" class="word-cloud">
@@ -99,6 +106,18 @@
             </div>
 
             <div class="game-bottom-area">
+                <!-- Live Duel only -->
+                <div id="perk-bar" class="perk-bar hidden">
+                    <button type="button" class="perk-btn" data-perk="block_word">
+                        <span class="perk-name"></span><span class="perk-price"></span>
+                    </button>
+                    <button type="button" class="perk-btn" data-perk="knock_out">
+                        <span class="perk-name"></span><span class="perk-price"></span>
+                    </button>
+                    <button type="button" class="perk-btn" data-perk="extra_time">
+                        <span class="perk-name"></span><span class="perk-price"></span>
+                    </button>
+                </div>
                 <div class="input-area">
                     <button id="info-btn" class="icon-btn" title="Info" style="flex-shrink: 0;">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -250,6 +269,7 @@
                 <li id="how-to-play-rule3"></li>
                 <li id="how-to-play-rule4"></li>
                 <li id="how-to-play-rule5"></li>
+                <li id="how-to-play-rule6"></li>
             </ul>
             <p id="how-to-play-outro"></p>
             <div class="menu-actions">
@@ -259,9 +279,9 @@
 
         <div id="toast-container"></div>
     </div>
-    <script src="/js/translations.js?h=9e1c2531"></script>
-    <script src="/js/app.js?h=89ff06a4"></script>
-    <script src="/js/duel.js?h=9e9fef25"></script>
+    <script src="/js/translations.js?h=cd81338a"></script>
+    <script src="/js/app.js?h=847e9b60"></script>
+    <script src="/js/duel.js?h=9ead13e4"></script>
 </body>
 
 </html>

@@ -85,6 +85,15 @@ Do not change or annotate production code only to raise the score.
 
 The floor is `FAIL_UNDER` in [`scripts/run_mutation_tests.py`](../scripts/run_mutation_tests.py): a measured score rounded down to a whole percent. Raise it when tests improve. Lowering it needs human approval. `--fail-under` overrides it for a local run.
 
+Compare a score with the floor only on the Python version that the [workflow](../.github/workflows/mutation.yml) uses. Python 3.14 no longer evaluates type annotations when a function is defined, so mutants such as `str % Path` survive there and lower the score. To run on Python 3.13 without changing your `.venv`:
+
+```bash
+export UV_PROJECT_ENVIRONMENT=/tmp/word-game-py313
+uv sync --frozen --extra mutation --python 3.13
+make mutation-test
+unset UV_PROJECT_ENVIRONMENT
+```
+
 After Ctrl-C, a test process for the current mutant can outlive the command. If that mutant loops forever, stop the process by hand.
 
 ## Docker images
@@ -133,6 +142,8 @@ For the browser items you can use `make serve-fake` and open `http://<computer's
 - [ ] The game stays usable after returning from the background.
 - [ ] In Telegram, sharing a score opens the chat picker.
 - [ ] **Live Duel** between two devices: the first 5 words match, and the opponent's guesses do not disturb typing or the keyboard.
+- [ ] In a **Live Duel** between two phones, use each **Perk** while the opponent is typing. The keyboard stays open on both phones, and the opponent can say what happened without help.
+- [ ] With the keyboard open in a **Live Duel**, the words, **Perk** buttons and input are all usable on the smaller phone.
 - [ ] Switching to another app on the waiting screen and returning keeps the **Live Duel** open.
 - [ ] Reloading during a **Live Duel** resumes it. Losing the network for longer than the grace period gives the opponent the win.
 - [ ] In Telegram, sharing a **Live Duel** link leaves the Mini App usable, and the link can be opened from the chat to join.

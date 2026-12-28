@@ -7,13 +7,13 @@ Welcome to the canonical documentation for the **Word Similarity Game** (`verbot
 ### Architecture & System Design (`docs/architecture/`)
 
 - [C4 & Deployment Architecture](architecture/c4.md) — System Context (L1), Container (L2), Component (L3) for the **Game API** and **Embedding Service**, and Docker Compose deployment topology.
-- [Business Process Diagrams (BPMN)](architecture/business-process.md) — End-to-end swimlane workflows for Solo Gameplay, **PvP Challenge** & Score Sharing, Offline **Dictionary** & **Pre-Calculated Embeddings** maintenance, embedding model evaluation, and **Live Duels**.
+- [Business Process Diagrams (BPMN)](architecture/business-process.md) — End-to-end swimlane workflows for Solo Gameplay, **PvP Challenge** & Score Sharing, Offline **Dictionary** & **Pre-Calculated Embeddings** maintenance, embedding model evaluation, **Live Duels**, and **Release**, **Deployment** and rollback.
 - [Call Diagrams (Sequence Flows)](architecture/call-diagrams.md) — Concrete runtime call sequences for startup, **Game Session** start, store-first round evaluation, session controls, **Telegram Bot** flows, Prometheus/health probes, embedding model evaluation, and **Live Duels**.
 - [API, Data & Metrics Reference](architecture/api-and-data.md) — Authoritative HTTP and WebSocket routes, request/response models, **Live Duel** messages, gameplay constants, **Dictionary** and **Pre-Calculated Embeddings** schemas, evaluation KPIs and reports, and Prometheus metrics.
 
 ### Operations (`docs/operations/`)
 
-- [Development & Deployment Runbook](operations/development-and-deployment.md) — Local `uv` development, Docker Compose deployment, offline embedding precomputation, embedding model evaluation, static asset cache stamping, environment variables, Prometheus inspection, and disk usage.
+- [Development & Deployment Runbook](operations/development-and-deployment.md) — Local `uv` development, Docker Compose, **Releases** and **Deployments**, offline embedding precomputation, embedding model evaluation, static asset cache stamping, environment variables, Prometheus inspection, and disk usage.
 
 ### Testing and Theme (`docs/`)
 
@@ -22,7 +22,7 @@ Welcome to the canonical documentation for the **Word Similarity Game** (`verbot
 
 ### Architectural Decisions (`docs/adr/`)
 
-- [ADR Index & Lifecycle](adr/README.md) — Immutable log of accepted architectural decisions (`0001`–`0010`) and supersession rules.
+- [ADR Index & Lifecycle](adr/README.md) — Immutable log of accepted architectural decisions (`0001`–`0011`) and supersession rules.
 - [ADR Template](adr/template.md) — Lightweight MADR template for new architectural decisions.
 
 ### Future Development Specifications (`docs/specs/`)
@@ -55,6 +55,8 @@ Every knowledge domain in this repository has exactly one authoritative owner. O
 | Runtime HTTP & internal call sequences | [`docs/architecture/call-diagrams.md`](architecture/call-diagrams.md) | Mermaid sequence diagrams |
 | HTTP endpoints, constants, data schemas & metrics | [`docs/architecture/api-and-data.md`](architecture/api-and-data.md) | Verified against FastAPI routes in CI |
 | Local dev, Docker, precompute, cache stamping & ops | [`docs/operations/development-and-deployment.md`](operations/development-and-deployment.md) | References config/env files instead of copying |
+| Release history & versions | GitHub Releases | Git tags `v*`; [`scripts/release.sh`](../scripts/release.sh) chooses the version |
+| Deployment history | `deployments.log` on the server | Written by `make deploy`; format in the ops runbook |
 | Test levels, test commands & device checklist | [`docs/testing.md`](testing.md) | Binding rules live in `CODING_STANDARDS.md` |
 | **Theme** tokens, contrast rules & graphics | [`docs/theme.md`](theme.md) | Values live in `theme.css`, `presets.json` and `contrast_pairs.json` |
 | Dictionary paths & embedding model parameters | [`configs/config.yaml`](../configs/config.yaml) | Loaded by `src/data/loader.py` |

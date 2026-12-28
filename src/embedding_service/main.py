@@ -23,6 +23,7 @@ from src.embedding_service.models import (
     SimilarityResponse,
 )
 from src.utils.logger import get_logger
+from src.utils.version import get_version
 
 logger = get_logger(__name__)
 
@@ -187,7 +188,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Embedding Gemma API",
     description="A FastAPI service providing text embeddings using the Gemma model",
-    version="1.0.0",
+    version=get_version(),
     lifespan=lifespan,
 )
 
@@ -265,7 +266,7 @@ async def health_check(req: Request) -> dict[str, str]:
         model = req.app.state.embedding_service.get_model()
         _ = await asyncio.to_thread(model.encode, ["test"], convert_to_numpy=True)
         logger.info("Health check successful: Model is loaded and responsive.")
-        return {"status": "healthy", "model": "loaded", "version": "1.0.0"}
+        return {"status": "healthy", "model": "loaded", "version": get_version()}
     except Exception as e:
         logger.error(f"Health check failed: Model not loaded or not responsive. Error: {e}")
         raise HTTPException(status_code=503, detail=f"Service unhealthy: {str(e)}") from e

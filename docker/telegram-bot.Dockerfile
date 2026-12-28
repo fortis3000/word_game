@@ -10,3 +10,7 @@ ENV PATH="/app/.venv/bin:$PATH"
 
 COPY configs/ /app/configs/
 COPY src/ /app/src/
+
+# Last, so that a new version changes no other layer
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION

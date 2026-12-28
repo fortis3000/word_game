@@ -335,3 +335,60 @@ flowchart TD
     S_SEND -.->|"result"| C_RESULT
     S_SEND -.->|"result"| O_RESULT
 ```
+
+## Process 6: Release, Deployment and Rollback
+
+Covers the way from a merged pull request to a version on the server, and back to an older one. A person starts both the **Release** and the **Deployment**. Commands are in the [runbook](../operations/development-and-deployment.md#releasing-and-deploying).
+
+```mermaid
+flowchart TD
+    subgraph Operator["Pool: Operator"]
+        O_START(("Start: Pull Request Merged"))
+        O_RELEASE["Start the Release Workflow on master"]
+        O_WAIT["Read the Reason in the Workflow Log"]
+        O_NOTES["Check the Release Notes"]
+        O_CHECKOUT["On the Server: Fetch and\nCheck Out the Release Tag"]
+        O_FIX["Fix the Cause"]
+        O_VERIFY{"Health Shows the Version\nand the Game Works?"}
+        O_PICK["Pick an Older ok Version\nin deployments.log"]
+        O_DONE((("End: Version Is Live")))
+    end
+
+    subgraph GitHub["Pool: GitHub (Actions and Releases)"]
+        G_TEST["Run CI and Extended tests on master"]
+        G_GATE{"On master, Both Passed,\nNot Yet Released?"}
+        G_STOP["Stop, Create Nothing"]
+        G_PUBLISH["Choose Version from UTC Date\nCreate Tag and Release with Notes"]
+    end
+
+    subgraph Server["Pool: Server (make deploy)"]
+        S_VERSION{"Git Provides\na Version?"}
+        S_BUILD{"Images Built\nwith the Version?"}
+        S_ABORT["Stop, Record Nothing\nRunning Services Unchanged"]
+        S_UP{"Stack Started\nand Healthy?"}
+        S_OK["Record ok, Then Clean Up"]
+        S_FAILED["Record failed\nExit with Error"]
+    end
+
+    O_START -.-> G_TEST
+    O_START --> O_RELEASE
+    O_RELEASE -.-> G_GATE
+    G_TEST -->|"Results"| G_GATE
+    G_GATE -->|"No"| G_STOP
+    G_STOP -.-> O_WAIT --> O_RELEASE
+    G_GATE -->|"Yes"| G_PUBLISH
+    G_PUBLISH -.->|"vYYYY.MM.DD"| O_NOTES --> O_CHECKOUT
+    O_CHECKOUT -.->|"make deploy"| S_VERSION
+    S_VERSION -->|"No"| S_ABORT
+    S_VERSION -->|"Yes"| S_BUILD
+    S_BUILD -->|"No"| S_ABORT
+    S_ABORT -.-> O_FIX --> O_CHECKOUT
+    S_BUILD -->|"Yes"| S_UP
+    S_UP -->|"Yes"| S_OK
+    S_UP -->|"No"| S_FAILED
+    S_OK -.-> O_VERIFY
+    S_FAILED -.-> O_PICK
+    O_VERIFY -->|"Yes"| O_DONE
+    O_VERIFY -->|"No"| O_PICK
+    O_PICK -->|"Rollback"| O_CHECKOUT
+```

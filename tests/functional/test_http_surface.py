@@ -17,11 +17,19 @@ def request_count(method: str, path: str, status_code: int, client_type: str) ->
     return REGISTRY.get_sample_value("http_requests_total", labels) or 0.0
 
 
-def test_health(client):
+def test_health_reports_the_running_version(client, monkeypatch):
+    monkeypatch.setenv("APP_VERSION", "v2026.12.28")
+
     response = client.get("/api/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "version": "v2026.12.28"}
+
+
+def test_health_reports_dev_without_a_version(client, monkeypatch):
+    monkeypatch.delenv("APP_VERSION", raising=False)
+
+    assert client.get("/api/health").json() == {"status": "ok", "version": "dev"}
 
 
 def test_metrics_requires_the_configured_credentials(client):

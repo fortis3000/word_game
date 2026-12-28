@@ -1,6 +1,6 @@
 # Development and Deployment Runbook
 
-This document is the Single Source of Truth (SSOT) for local setup, running services directly or via Docker Compose, offline **Pre-Calculated Embeddings** generation, embedding model evaluation, static asset cache stamping, operational environment configuration, Prometheus monitoring, and disk usage. For CI verification commands see [`AGENTS.md`](../../AGENTS.md); for HTTP schemas and data formats see [API, Data & Metrics Reference](../architecture/api-and-data.md).
+This document is the Single Source of Truth (SSOT) for local setup, running services directly or via Docker Compose, **Releases** and **Deployments**, offline **Pre-Calculated Embeddings** generation, embedding model evaluation, static asset cache stamping, operational environment configuration, Prometheus monitoring, and disk usage. For CI verification commands see [`AGENTS.md`](../../AGENTS.md); for HTTP schemas and data formats see [API, Data & Metrics Reference](../architecture/api-and-data.md).
 
 ## Prerequisites and Dependency Setup
 
@@ -56,33 +56,133 @@ Note that running `src/game/api.py` directly (`uv run --extra game python -m src
 make deploy
 ```
 
-`make deploy` is also the command for every later deployment. It works in this order and stops at the first error:
+Every later change goes live the same way, see [Releasing and Deploying](#releasing-and-deploying).
 
-1. Build the images.
-2. Start the stack in the background and wait until all services are running and the **Embedding Service** is healthy.
-3. Remove untagged images and build cache that was not used for 24 hours, then print Docker's disk usage.
+**What gets installed**: each image installs the locked versions of its one runtime extra (`embedding`, `game` or `telegram`). The `lint`, `test`, `e2e` and `mutation` extras never reach the server. The server itself needs only Git, Make and Docker with Compose, so do not run `uv sync` there.
 
-If a step fails, nothing is removed. Only the **Embedding Service** has a health check, so a **Telegram Bot** that crashes shortly after starting can go unnoticed. Check the services and their logs with:
+**No automatic restart**: no service sets a Compose `restart` policy. After a server reboot or a crash, start the stack again with `docker compose -f docker/docker-compose.yaml up -d`. This starts the images that are already there, with the same version.
+
+Exposed host endpoints under the default Compose file:
+
+- **Web UI & Game API**: `http://localhost:80` (container port `8080`, Docker `HEALTHCHECK` on `GET /api/health`)
+- **Embedding Service**: `http://localhost:8000` (container port `8000`, Docker `HEALTHCHECK` on `GET /health`)
+- **Prometheus UI**: `http://127.0.0.1:9090` (loopback-only bind)
+- **Telegram Bot**: outbound long-polling only (no exposed ports)
+
+## Releasing and Deploying
+
+A **Release** says which code may go live. A **Deployment** puts it live. Publishing a **Release** changes nothing on the server. The reasons are in [ADR-0011](../adr/0011-date-based-releases-and-manual-deployments.md).
+
+### Versions
+
+The Git tag is the only place where a version is set. `make deploy` reads it from Git and builds it into the images.
+
+| Version | Meaning |
+| --- | --- |
+| `v2026.12.28` | The first **Release** of that day (UTC) |
+| `v2026.12.28.2` | The second **Release** of that day |
+| `v2026.12.28-3-g1f0c2ab` | Not a **Release**: 3 commits after `v2026.12.28`, at commit `1f0c2ab` |
+| `1f0c2ab` | A commit with no earlier **Release** |
+| `…-dirty` | Built with uncommitted changes to tracked files |
+| `dev` | Not built by `make deploy` |
+
+### Publish a Release
+
+1. Merge the pull requests. Their titles become the release notes.
+2. Wait until `CI` and `Extended tests` have passed on `master`.
+3. On GitHub, open **Actions**, choose **Release**, and run it on `master`.
+4. Read the notes on the releases page and edit them if needed. Add the results of the [device checklist](../testing.md#device-checklist) if the Web UI changed.
+
+The workflow creates nothing if the commit was not tested or is already released. Its log says why. If the tests were still running, re-run it when they have passed. The rules are in [`scripts/release.sh`](../../scripts/release.sh).
+
+The first **Release** has no predecessor, so its notes may list every pull request so far.
+
+### Deploy a Release
+
+A **Deployment** ends all running games, so pick a quiet moment. On the server:
 
 ```bash
+git status            # must show no changes to tracked files
+git fetch --tags
+git checkout v2026.12.28
+make deploy
+```
+
+`gh release list` shows the available versions, and `gh release view <version>` shows the notes. Git reports a "detached HEAD" after the checkout, which is normal here.
+
+`make deploy` works in this order and stops at the first error:
+
+1. Read the version from Git. Without one, nothing is built.
+2. Build the images.
+3. Start the stack in the background and wait until all services are running and the **Embedding Service** and the **Game API** are healthy. Then record the result in [`deployments.log`](#deployment-history).
+4. Remove untagged images and build cache that was not used for 24 hours, then print Docker's disk usage.
+
+If a step fails, nothing is removed.
+
+- **Failed build**: the running services did not change, and nothing is recorded. Some images may already be replaced, so deploy a working version before you restart the server.
+- **Failed start**: the new version may be partly running. Look at the logs, then [roll back](#roll-back).
+
+Running Compose directly skips the record and the cleanup, and images built that way report the version `dev`.
+
+Two kinds of change need an extra step:
+
+- **`configs/prometheus.yml`**: Compose does not notice a changed file. Run `docker compose -f docker/docker-compose.yaml restart prometheus`.
+- **Model, Dictionaries or Pre-Calculated Embeddings**: they are not part of a **Release**. Copy them to the server first.
+
+### Check a Deployment
+
+```bash
+curl https://verbotinbox.com/api/health     # Game API
+curl http://localhost:8000/health           # Embedding Service, on the server
 docker compose -f docker/docker-compose.yaml ps
 docker compose -f docker/docker-compose.yaml logs --tail 50
 ```
 
-Running Compose directly still works, but skips the cleanup.
+Both responses must show the deployed version. The **Telegram Bot** has no health check, so it can crash shortly after starting without failing the **Deployment**. It logs its version at startup. Finally, play one **Live Duel** through the public HTTPS address.
 
-**What gets installed**: each image installs the locked versions of its one runtime extra (`embedding`, `game` or `telegram`). The `lint`, `test`, `e2e` and `mutation` extras never reach the server. The server itself needs only Git, Make and Docker with Compose, so do not run `uv sync` there.
+### Roll Back
 
-**No automatic restart**: no service sets a Compose `restart` policy. After a server reboot or a crash, start the stack again with `docker compose -f docker/docker-compose.yaml up -d`.
+A rollback is a normal **Deployment** of an older **Release**. Find the last version with `ok` before the problem, and deploy it:
 
-**Rollback**: check out the previous commit and run `make deploy` again. The old images are already removed, but the dependency layer is reused if the dependencies did not change and it is still in the build cache.
+```bash
+tail deployments.log
+git checkout v2026.12.20
+make deploy
+```
 
-Exposed host endpoints under the default Compose file:
+- The old images are already removed, so they are built again. The dependency layer is reused if the dependencies did not change and it is still in the build cache.
+- If the newer version switched the embedding model, also restore the previous model files and **Pre-Calculated Embeddings**. Otherwise the **Embedding Service** refuses to start.
+- Commits from before the first **Release** can be deployed by their hash, but they use the old `make deploy`, which leaves no record.
 
-- **Web UI & Game API**: `http://localhost:80` (container port `8080`)
-- **Embedding Service**: `http://localhost:8000` (container port `8000`, Docker `HEALTHCHECK` on `GET /health`)
-- **Prometheus UI**: `http://127.0.0.1:9090` (loopback-only bind)
-- **Telegram Bot**: outbound long-polling only (no exposed ports)
+If the problem needs a fix, roll back first. The fix then takes the normal path: merge, release, deploy.
+
+### Deployment History
+
+`deployments.log` in the server's checkout has one line for each **Deployment** that reached the start step:
+
+```text
+2026-12-28T18:02:11Z v2026.12.28 1f0c2ab… ok
+2026-12-30T09:15:40Z v2026.12.30 77de901… failed
+2026-12-30T09:21:03Z v2026.12.28 1f0c2ab… ok
+```
+
+The columns are UTC time, version, full commit hash and result. The last `ok` line is the live version, unless a later line says `failed`. Stopping `make deploy` with Ctrl-C while the stack starts can leave no line.
+
+Git ignores the file, and nothing shortens or deletes it. `git clean -x` would delete it, so do not run that on the server. The file exists only there, so copy it to another machine from time to time.
+
+### If the Version Cannot Be Read
+
+- **`make deploy` stops with "Git cannot provide a version"**: Git's own message is printed above it. A common cause is running with `sudo` in a checkout that belongs to another user. Run it as the owner of the checkout.
+- **`git fetch` is refused**: the server's read-only access to GitHub may have expired. The running services are not affected, and tags that were already fetched can still be deployed. `gh auth status` shows the state. Create a new token that can only read the contents of this repository, then run `gh auth login` and `gh auth setup-git`.
+
+### First Deployment with Releases
+
+Until this change, the containers ran the code of the checkout. Now they run the code in their images, so editing files on the server or running `git pull` no longer changes the live game.
+
+1. Run `git status`. If `src/game/static/index.html` is modified, a container has rewritten it. Discard that with `git restore src/game/static/index.html`.
+2. Check that `.env` does not set `APP_VERSION`.
+3. Deploy the first **Release** as described above. Until the new containers start, the old ones still serve the files of the checkout.
+4. Check that `deployments.log` has one `ok` line and that the health response shows the version.
 
 ## Live Duel Requirements
 
@@ -90,15 +190,13 @@ Exposed host endpoints under the default Compose file:
 
 - **Proxy**: the HTTPS proxy in front of the **Game API** is not part of this repository. It must forward WebSocket upgrades for `/api/duel/` (HTTP/1.1 with the `Upgrade` and `Connection` headers). Its idle timeout must be longer than Uvicorn's 20-second ping interval. If it blocks upgrades, solo play still works, but every duel stays on "Connecting…".
 - **One worker**: run Uvicorn with a single worker. Players on different workers would not find each other.
-- **Restarts**: a restart or deployment ends every running duel.
+- **Restarts**: a restart or **Deployment** ends every running duel.
 - **WebSocket package**: Uvicorn refuses WebSocket connections unless `websockets` is installed. It is part of the `game` extra. After building the image, check it:
 
 ```bash
 docker compose -f docker/docker-compose.yaml run --rm --no-deps game-app \
   .venv/bin/python -c "import websockets; print(websockets.__version__)"
 ```
-
-After each deployment, play one **Live Duel** through the public HTTPS address.
 
 ## Offline Pre-Calculated Embeddings Workflow
 
@@ -201,7 +299,7 @@ Commit both report files when they support a decision.
 3. Point `MODEL_PATH` at the new weights. For Docker Compose, also change the model mount in [`docker/docker-compose.yaml`](../../docker/docker-compose.yaml).
 4. Review the match threshold in `src/game/rules.py` against the Suggested Threshold. An `improvement` verdict does not mean that the model works at the current value. A change alters gameplay and needs its own review.
 5. Run `make precompute-embeddings` and [copy the result to the server](#generating-artifacts). Existing **Pre-Calculated Embeddings** belong to the old model, and the **Embedding Service** refuses to start with them.
-6. Run `make deploy`, because the **Embedding Service** image contains `configs/`. Then check `GET /health`.
+6. [Release and deploy](#releasing-and-deploying) the change, because the images contain `configs/`. Then check `GET /health`.
 
 ## Static Asset Cache Stamping and Cache Headers
 
@@ -228,6 +326,7 @@ The authoritative template and defaults live in [`.env.example`](../../.env.exam
 | Variable | Consumed By | Operational Purpose |
 | --- | --- | --- |
 | `MODEL_PATH` | **Embedding Service**, `scripts/precompute_embeddings.py`, `scripts/evaluate_embeddings.py` (baseline) | Local filesystem path to `google/embeddinggemma-300M` weights (`local_files_only=True`) |
+| `APP_VERSION` | All three services | Version shown in health responses and the bot's startup log. The image build sets it. Do not set it in `.env`, because that would hide the real version |
 | `CONFIG_PATH` | **Embedding Service** | Optional override for `configs/config.yaml` path |
 | `EMBEDDINGS_PATH` | **Embedding Service** | Directory containing paired `<lang>.meta.json` and `<lang>.f32` artifacts |
 | `REQUIRE_PRECOMPUTED_EMBEDDINGS` | **Embedding Service** | Set `true`/`1` to fail startup on missing or stale artifacts instead of falling back |
@@ -239,8 +338,8 @@ The authoritative template and defaults live in [`.env.example`](../../.env.exam
 
 ## Monitoring and Health Checks
 
-- **Game API liveness**: `curl -f http://localhost:80/api/health` (returns `{"status": "ok"}`).
-- **Embedding Service readiness**: `curl -f http://localhost:8000/health` (runs a live `model.encode(["test"])` check and returns `200` or `503`).
+- **Game API liveness**: `curl -f http://localhost:80/api/health` (returns `{"status": "ok", "version": "<version>"}`). Docker runs the same check every 30 seconds.
+- **Embedding Service readiness**: `curl -f http://localhost:8000/health` (runs a live `model.encode(["test"])` check and returns `200` with the version, or `503`).
 - **Authenticated metrics scrape**:
 
 ```bash

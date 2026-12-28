@@ -56,11 +56,20 @@ theme-workbench:
 
 # Build and start the stack, then remove what the new build replaced. A failed step stops make,
 # so the cleanup only runs when every service is up. Volumes and tagged images are never removed.
+# The version comes from Git and is read inside the recipe, so that no Make variable can replace it.
+# Each finished or failed start adds one line to DEPLOY_LOG, which only tests should change.
 COMPOSE = docker compose -f docker/docker-compose.yaml
+DEPLOY_LOG ?= deployments.log
 
 deploy:
-	$(COMPOSE) build
-	$(COMPOSE) up -d --wait
+	@version=$$(git describe --tags --match 'v*' --always --dirty) && [ -n "$$version" ] \
+		&& commit=$$(git rev-parse HEAD) \
+		|| { echo "Git cannot provide a version, so nothing was built or started" >&2; exit 1; }; \
+	echo "Deploying $$version"; \
+	$(COMPOSE) build --build-arg APP_VERSION="$$version" || exit 1; \
+	if $(COMPOSE) up -d --wait; then result=ok; else result=failed; fi; \
+	echo "$$(date -u +%Y-%m-%dT%H:%M:%SZ) $$version $$commit $$result" >> "$(DEPLOY_LOG)" \
+		&& [ "$$result" = ok ]
 	docker image prune -f
 	docker builder prune -f --filter until=24h
 	docker system df

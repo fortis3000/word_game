@@ -18,8 +18,10 @@ The **Game API** exposes JSON gameplay endpoints, a liveness check, a Basic-Auth
 | `GET` | `/api/duel/{duel_id}` | Path: `duel_id` | `200 OK` `{"status": str, "lang": str, "joinable": bool}`; takes no seat | `404` (unknown duel) |
 | `POST` | `/api/duel/{duel_id}/join` | Path: `duel_id` | `200 OK` `{"player_token": str}` | `404` (unknown duel), `409` (seat taken, or no longer waiting) |
 | `WS` | `/api/duel/{duel_id}/ws` | See [Live Duels](#live-duels) | See [Live Duels](#live-duels) | Close codes in [Live Duels](#live-duels) |
-| `GET` | `/api/health` | None | `200 OK` `{"status": "ok"}` | — |
+| `GET` | `/api/health` | None | `200 OK` `{"status": "ok", "version": str}` | — |
 | `GET` | `/metrics` | HTTP Basic Auth (`PROMETHEUS_USER`, `PROMETHEUS_PASSWORD`); `include_in_schema=False` | `200 OK` Prometheus text exposition | `401 Unauthorized` (`WWW-Authenticate: Basic`) |
+
+`version` in both health responses is the deployed version, or `dev` outside a **Deployment** (see the [runbook](../operations/development-and-deployment.md#versions)).
 
 ### Game API Models
 
@@ -149,7 +151,7 @@ The **Embedding Service** exposes OpenAI-compatible embeddings, pairwise cosine 
 | --- | --- | --- | --- | --- |
 | `POST` | `/v1/embeddings` | `EmbeddingRequest` (`input: str \| list[str]`, `model: str = "embeddinggemma-300m"`, `encoding_format: str \| None = "float"`) | `200 OK` `EmbeddingResponse` (`object="list"`, `model`, `data`, `usage`) | `422` (validation), `500` (encoding failure) |
 | `POST` | `/v1/get_similarity` | `SimilarityRequest` (`text1: str`, `text2: list[str]`, `model: str \| None = "embeddinggemma-300m"`, `encoding_format: str \| None = "float"`) | `200 OK` `SimilarityResponse` (`similarity_score: list[float]`) | `422` (validation), `500` (similarity failure) |
-| `GET` | `/health` | None | `200 OK` `{"status": "healthy", "model": "loaded", "version": "1.0.0"}` | `503 Service Unavailable` (model not loaded or `model.encode(["test"])` failed) |
+| `GET` | `/health` | None | `200 OK` `{"status": "healthy", "model": "loaded", "version": str}` | `503 Service Unavailable` (model not loaded or `model.encode(["test"])` failed) |
 
 ### Embedding Service Behavior Notes
 

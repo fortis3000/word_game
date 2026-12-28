@@ -21,6 +21,7 @@ from telegram.ext import (
 )
 
 from src.utils.logger import get_logger
+from src.utils.version import get_version
 from src.telegram_bot.message_manager import MessageManager
 
 logger = get_logger(__name__)
@@ -170,7 +171,7 @@ async def post_init(application: Application) -> None:
 
 def main() -> None:
     """Start the bot."""
-    logger.info("Telegram bot application starting up.")
+    logger.info(f"Telegram bot application starting up, version {get_version()}.")
     # Create the Application
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     if not token:

@@ -3,42 +3,26 @@
 Nothing here needs Docker. A stub ``docker`` command records what the scripts would run.
 """
 
-from dataclasses import dataclass
-from http.server import BaseHTTPRequestHandler, HTTPServer
-import json
-import os
 from pathlib import Path
 import re
 import shlex
-import subprocess
-import sys
-import threading
 import tomllib
 
 from packaging.markers import Marker
 import pytest
-import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-DOCKER_DIR = REPO_ROOT / "docker"
-DOCKERFILES = sorted(DOCKER_DIR.glob("*.Dockerfile"))
+from tests.support.docker import (
+    DOCKER_DIR,
+    DOCKERFILES,
+    REPO_ROOT,
+    compose_services,
+    instructions,
+)
+
 CPU_INDEX = "https://download.pytorch.org/whl/cpu"
 UV_MOUNT_RE = re.compile(r"--mount=from=ghcr\.io/astral-sh/uv:(\S+?),source=/uv,target=/bin/uv")
 
 every_dockerfile = pytest.mark.parametrize("dockerfile", DOCKERFILES, ids=lambda path: path.stem)
-
-
-def compose_services() -> dict[str, dict]:
-    return yaml.safe_load((DOCKER_DIR / "docker-compose.yaml").read_text())["services"]
-
-
-def instructions(dockerfile: Path) -> list[str]:
-    """Return Dockerfile instructions without comments, one string per instruction."""
-    lines = [
-        line for line in dockerfile.read_text().splitlines() if not line.lstrip().startswith("#")
-    ]
-    joined = "\n".join(lines).replace("\\\n", " ")
-    return [" ".join(line.split()) for line in joined.splitlines() if line.strip()]
 
 
 def install_position(steps: list[str]) -> int:
@@ -181,47 +165,13 @@ def test_linux_gets_pytorch_from_the_cpu_index(locked_packages, machine):
 # Make targets and scripts
 
 
-@dataclass
-class DockerStub:
-    """A ``docker`` command that records its arguments and fails on request."""
-
-    directory: Path
-
-    @property
-    def log(self) -> Path:
-        return self.directory / "calls.log"
-
-    def run(self, *command: str, fail_on: str = "") -> tuple[int, list[str]]:
-        stub = self.directory / "docker"
-        stub.write_text(
-            "#!/bin/sh\n"
-            'echo "$*" >> "$STUB_LOG"\n'
-            'if [ -n "$STUB_FAIL_ON" ]; then\n'
-            '  case "$*" in *"$STUB_FAIL_ON"*) exit 1 ;; esac\n'
-            "fi\n"
-        )
-        stub.chmod(0o755)
-        env = os.environ | {
-            "PATH": f"{self.directory}{os.pathsep}{os.environ['PATH']}",
-            "STUB_LOG": str(self.log),
-            "STUB_FAIL_ON": fail_on,
-        }
-        result = subprocess.run(command, cwd=REPO_ROOT, env=env, capture_output=True, text=True)
-        return result.returncode, self.log.read_text().splitlines()
-
-
-@pytest.fixture
-def docker_stub(tmp_path) -> DockerStub:
-    return DockerStub(tmp_path)
-
-
-def test_deploy_cleans_up_after_the_stack_is_healthy(docker_stub):
-    exit_code, calls = docker_stub.run("make", "deploy")
+def test_deploy_cleans_up_after_the_stack_is_healthy(docker_stub, checkout):
+    exit_code, calls = docker_stub.run("make", "deploy", cwd=checkout.path)
 
     compose = "compose -f docker/docker-compose.yaml"
     assert exit_code == 0
     assert calls == [
-        f"{compose} build",
+        f"{compose} build --build-arg APP_VERSION=v2026.12.28",
         f"{compose} up -d --wait",
         "image prune -f",
         "builder prune -f --filter until=24h",
@@ -230,8 +180,8 @@ def test_deploy_cleans_up_after_the_stack_is_healthy(docker_stub):
 
 
 @pytest.mark.parametrize("failing_step", [" build", " up "])
-def test_failed_deploy_deletes_nothing(docker_stub, failing_step):
-    exit_code, calls = docker_stub.run("make", "deploy", fail_on=failing_step)
+def test_failed_deploy_deletes_nothing(docker_stub, checkout, failing_step):
+    exit_code, calls = docker_stub.run("make", "deploy", fail_on=failing_step, cwd=checkout.path)
 
     assert exit_code != 0
     assert failing_step in calls[-1]
@@ -263,60 +213,3 @@ def test_image_check_removes_the_images_it_built(docker_stub, failing_step):
     assert built and built == removed
     if not failing_step:
         assert len(built) == len(DOCKERFILES)
-
-
-# Health check of the Embedding Service
-
-
-@pytest.fixture
-def health_server():
-    """Serve ``GET /health`` with a status chosen by the test."""
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            self.send_response(self.server.status if self.path == "/health" else 404)
-            self.end_headers()
-
-        def log_message(self, *args):
-            pass
-
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever)
-    thread.start()
-    yield server
-    server.shutdown()
-    thread.join()
-    server.server_close()
-
-
-def run_health_check(port: int) -> int:
-    """Run the command from the Dockerfile, with this Python and another port."""
-    steps = instructions(DOCKER_DIR / "embeddinggemma-cpu.Dockerfile")
-    health_check = next(step for step in steps if step.startswith("HEALTHCHECK"))
-    options, command = health_check.split(" CMD ", 1)
-    assert options.split()[1:] == [
-        "--interval=30s",
-        "--timeout=10s",
-        "--start-period=40s",
-        "--retries=3",
-    ]
-    program, *arguments = json.loads(command)
-    assert program == "python"
-    assert "localhost:8000/health" in arguments[-1]
-    arguments[-1] = arguments[-1].replace(":8000", f":{port}")
-    return subprocess.run([sys.executable, *arguments], capture_output=True).returncode
-
-
-@pytest.mark.parametrize(("status", "healthy"), [(200, True), (503, False)])
-def test_health_check_follows_the_response_status(health_server, status, healthy):
-    health_server.status = status
-
-    assert (run_health_check(health_server.server_port) == 0) == healthy
-
-
-def test_health_check_fails_when_the_connection_is_refused(health_server):
-    port = health_server.server_port
-    health_server.shutdown()
-    health_server.server_close()
-
-    assert run_health_check(port) != 0

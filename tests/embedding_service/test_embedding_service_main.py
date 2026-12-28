@@ -148,14 +148,15 @@ def _create_precomputed_env(
     return config_path, emb_dir, csv_paths
 
 
-def test_health_check(test_client):
+def test_health_check(test_client, monkeypatch):
     """Test the health check endpoint."""
+    monkeypatch.setenv("APP_VERSION", "v2026.12.28")
     response = test_client.get("/health")
     assert response.status_code == HTTP_OK
     assert response.json() == {
         "status": "healthy",
         "model": "loaded",
-        "version": "1.0.0",
+        "version": "v2026.12.28",
     }
 
 

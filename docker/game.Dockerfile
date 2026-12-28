@@ -17,3 +17,11 @@ RUN python scripts/stamp_cache.py
 
 # Expose port
 EXPOSE 8001
+
+# urlopen raises on error responses and failed connections, so the command exits with 1
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/health')"]
+
+# Last, so that a new version changes no other layer
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION

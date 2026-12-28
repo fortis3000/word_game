@@ -84,6 +84,14 @@ _Avoid_: Model server, AI backend
 The FastAPI service (`src/game/api.py`) managing **Game Sessions**, exposing Prometheus `/metrics`, and serving the vanilla JS/CSS Web UI.
 _Avoid_: Web server, game backend
 
+**Release**:
+A tested commit on `master`, published on GitHub with a date-based version tag and notes.
+_Avoid_: build, milestone
+
+**Deployment**:
+Replacing the running services on the server with one version through `make deploy`. A rollback is a **Deployment** of an older **Release**.
+_Avoid_: rollout, publish
+
 **Theme**:
 The colors, fonts, and base text size of the Web UI, defined once with a light and a dark variant.
 _Avoid_: skin, style, color scheme

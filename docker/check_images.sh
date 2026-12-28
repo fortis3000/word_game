@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 tag="check-$$"
+version="test-version-$$"
 built=""
 
 cleanup() {
@@ -18,7 +19,7 @@ trap cleanup EXIT
 check() {
     local image="word-game-$1:$tag"
     echo "== $1"
-    docker build -f "docker/$1.Dockerfile" -t "$image" .
+    docker build -f "docker/$1.Dockerfile" --build-arg APP_VERSION="$version" -t "$image" .
     built="$built $image"
 
     docker run --rm --network none "$image" sh -euc '
@@ -39,6 +40,10 @@ from importlib.util import find_spec
 tools = 'pytest coverage ruff pymarkdown playwright cosmic_ray'.split()
 found = [name for name in tools if find_spec(name)]
 assert not found, f'Development tools are in the image: {found}'
+"
+    docker run --rm --network none "$image" python -c "
+from src.utils.version import get_version
+assert get_version() == '$version', f'The image reports version {get_version()}'
 "
     docker run --rm --network none "$image" python -c "$2"
 }

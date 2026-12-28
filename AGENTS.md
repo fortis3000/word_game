@@ -12,6 +12,7 @@ Three decoupled services plus shared utilities and a vanilla Web UI:
 - **Data, Shared & Utils**: Dictionary/config loading (`src/data/loader.py`, `configs/config.yaml`), pre-calculated embedding storage and offline generation (`src/data/embeddings.py`, `scripts/precompute_embeddings.py`), async HTTP client (`src/shared/embedding_client.py`), and structured JSON logging (`src/utils/logger.py`).
 - **Embedding Model Evaluation** (`src/evaluation/`, `scripts/evaluate_embeddings.py`): offline comparison of embedding models on the **Embedding Benchmark** (`benchmarks/embedding_quality/`), run by an operator with local model weights.
 - **Theme Workbench** (`tools/theme_workbench/`): local page to preview, edit, and export the **Theme** on the real Web UI (`make theme-workbench`). Never served in production. See `docs/theme.md`.
+- **Releases** (`scripts/release.sh`, `.github/workflows/release.yml`): publishes a tested commit as a GitHub Release, started by hand. `make deploy` puts a version live, and `src/utils/version.py` reports it. Automated **Runs** never release or deploy.
 - **Tests** (`tests/`, `e2e/`): unit and functional tests in `tests/`, browser tests in `e2e/`. The levels and the device checklist are described in `docs/testing.md`.
 
 ## Domain Language & Standards

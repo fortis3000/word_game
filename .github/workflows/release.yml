@@ -1,0 +1,27 @@
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the tag and the release
+  actions: read # check the results of the other workflows
+
+# One release at a time, so that two runs cannot choose the same version
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout the repository with all tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Publish the release
+        run: bash scripts/release.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

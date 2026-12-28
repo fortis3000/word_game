@@ -7,9 +7,9 @@
 | Unit | `tests/<component>/` | Rules of one module | One module | Every PR |
 | Functional | `tests/functional/` | HTTP journeys through the assembled Game API | Everything except the Embedding Service | Every PR |
 | Browser | `e2e/` | Player journeys in the Web UI | The above plus a real browser engine | Every PR |
-| Device | [Checklist below](#device-checklist) | What emulation cannot show | Physical phones | Before releasing Web UI changes |
+| Device | [Checklist below](#device-checklist) | What emulation cannot show | Physical phones | Before a **Release** with Web UI changes |
 
-Everything under `tests/` outside `functional/` and `support/` is a unit test. The folders mirror `src/` and `scripts/`. `tests/docker/` checks `docker/`, `uv.lock` and the deployment target without needing Docker.
+Everything under `tests/` outside `functional/` and `support/` is a unit test. The folders mirror `src/` and `scripts/`. `tests/docker/` checks `docker/`, `uv.lock` and the deployment target without needing Docker. `tests/scripts/test_release.py` checks the release script and its workflow without contacting GitHub.
 
 ## Where does my test go
 
@@ -99,12 +99,13 @@ After Ctrl-C, a test process for the current mutant can outlive the command. If 
 
 ## Docker images
 
-`make check-images` builds the three images under temporary tags and removes them afterwards. In each image it imports the service and confirms that build tools, development tools and package caches are absent. It needs no `.env`. The [workflow](../.github/workflows/docker-images.yml) runs it on pull requests that change the images or the dependencies, and on manual dispatch.
+`make check-images` builds the three images under temporary tags and removes them afterwards. In each image it imports the service, checks that the version given to the build arrives, and confirms that build tools, development tools and package caches are absent. It needs no `.env`. The [workflow](../.github/workflows/docker-images.yml) runs it on pull requests that change the images or the dependencies, and on manual dispatch.
 
 ## Test support
 
 - `tests/support/fake_embedding.py` is the only fake Embedding Service. The guess picks the result: `matchone`, `matchthree` and `matchall` match that many target words, a guess equal to a target word scores `1.0`, `servicefail` returns HTTP 500, and anything else misses.
 - `tests/support/game_app.py` starts the real Game API with the small dictionaries in `tests/support/dicts/` and without cache stamping.
+- `tests/support/docker.py` replaces the `docker` command with a stub and `deployments.log` with a temporary file. `tests/support/git.py` creates temporary repositories. Tests of `make deploy` and the release script run in such a repository, never in this one.
 - `tests/support/clock.py` controls server time. In browser tests, `GamePage.advance()` controls browser time.
 
 No test sleeps for a fixed time or is retried automatically.
@@ -152,7 +153,7 @@ For the browser items you can use `make serve-fake` and open `http://<computer's
 - [ ] In Telegram, the game follows the Telegram theme, also when it differs from the device setting.
 - [ ] With the largest system text size, all screens stay readable and all buttons can be reached.
 
-Record each run, for example in the pull request or release notes:
+Record each run in the release notes:
 
 | Date | Commit | Device | OS version | App | Result |
 | --- | --- | --- | --- | --- | --- |

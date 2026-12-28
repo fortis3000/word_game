@@ -1,8 +1,9 @@
-from unittest.mock import AsyncMock, MagicMock
+import logging
+from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from telegram import InlineKeyboardMarkup, WebAppInfo
 from telegram.constants import ParseMode
-from src.telegram_bot.__main__ import start, help_command, inline_query, GAME_URL
+from src.telegram_bot.__main__ import start, help_command, inline_query, main, GAME_URL
 
 # Constants for testing
 TEST_USER_ID = 123
@@ -177,3 +178,15 @@ async def test_inline_query_with_an_incomplete_score_offers_nothing():
     await inline_query(update, context)
 
     assert answered_results(update) == []
+
+
+def test_startup_log_contains_the_running_version(monkeypatch, caplog):
+    monkeypatch.setenv("APP_VERSION", "v2026.12.28")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    # The JSON logger does not propagate, so caplog has to listen to it directly
+    monkeypatch.setattr(logging.getLogger("src.telegram_bot.__main__"), "propagate", True)
+
+    with patch("src.telegram_bot.__main__.Application"):
+        main()
+
+    assert any("v2026.12.28" in message for message in caplog.messages)

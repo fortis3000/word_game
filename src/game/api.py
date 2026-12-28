@@ -27,6 +27,7 @@ from src.game.main import WordGame, WordManager, GameState
 from src.shared.embedding_client import EmbeddingClient
 from src.data.loader import load_words, load_config
 from src.utils.logger import get_logger
+from src.utils.version import get_version
 from src.game.metrics import (
     http_request_duration_seconds,
     http_requests_total,
@@ -410,7 +411,7 @@ async def duel_socket(websocket: WebSocket, duel_id: str):
 
 @app.get("/api/health")
 async def health_check():
-    return {"status": "ok"}
+    return {"status": "ok", "version": get_version()}
 
 
 app.mount("/", StaticFiles(directory="src/game/static", html=True), name="static")

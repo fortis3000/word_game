@@ -240,7 +240,7 @@ sequenceDiagram
 
 ## 6. Observability and Health Probes
 
-Illustrates Prometheus metrics scraping against the **Game API** and health probes on both services.
+Illustrates Prometheus metrics scraping against the **Game API** and health probes on both services. `make deploy` waits for both probes.
 
 ```mermaid
 sequenceDiagram
@@ -266,16 +266,16 @@ sequenceDiagram
         Docker->>EmbAPI: GET /health
         EmbAPI->>EmbAPI: get_model() + await asyncio.to_thread(model.encode, ["test"])
         alt Model loaded and responsive
-            EmbAPI-->>Docker: 200 OK {"status": "healthy", "model": "loaded", "version": "1.0.0"}
+            EmbAPI-->>Docker: 200 OK {"status": "healthy", "model": "loaded", "version": "v2026.12.28"}
         else Model missing or encode error
             EmbAPI-->>Docker: 503 Service Unavailable
         end
     end
 
     rect rgb(245, 245, 250)
-        Note over GameAPI: Game API Liveness Probe
-        Prom->>GameAPI: GET /api/health (external monitor / operator check)
-        GameAPI-->>Prom: 200 OK {"status": "ok"}
+        Note over Docker,GameAPI: Game API Docker HEALTHCHECK (same request as an operator check)
+        Docker->>GameAPI: GET /api/health
+        GameAPI-->>Docker: 200 OK {"status": "ok", "version": "v2026.12.28"}
     end
 ```
 

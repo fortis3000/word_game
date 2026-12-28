@@ -28,17 +28,23 @@ Project-specific engineering rules for `word_game` beyond what Ruff and PyMarkdo
 
 ## Configuration & Secrets
 
-- Load dictionary paths from `configs/config.yaml` and runtime settings/secrets from environment variables (`EMBEDDING_SERVICE_URL`, `MODEL_PATH`, `EMBEDDINGS_PATH`, `REQUIRE_PRECOMPUTED_EMBEDDINGS`, `GAME_URL`, `TELEGRAM_BOT_TOKEN`, `PROMETHEUS_USER`, `PROMETHEUS_PASSWORD`).
+- Load dictionary paths from `configs/config.yaml` and runtime settings/secrets from environment variables (`EMBEDDING_SERVICE_URL`, `MODEL_PATH`, `EMBEDDINGS_PATH`, `REQUIRE_PRECOMPUTED_EMBEDDINGS`, `GAME_URL`, `TELEGRAM_BOT_TOKEN`, `PROMETHEUS_USER`, `PROMETHEUS_PASSWORD`). The image build sets `APP_VERSION`; read it only through `src/utils/version.py`.
 - Do not change the configured embedding model without an evaluation report from `make evaluate-embeddings` that compares the new model with the current one.
 - Never hardcode secrets, tokens, or machine-local absolute paths that break inside Docker containers or isolated Workspaces.
 
 ## Containers
 
-The reasons are in [ADR-0008](docs/adr/0008-bounded-disk-usage-on-a-single-server.md).
+The reasons are in [ADR-0008](docs/adr/0008-bounded-disk-usage-on-a-single-server.md) and [ADR-0011](docs/adr/0011-date-based-releases-and-manual-deployments.md).
 
 - Every service in `docker/docker-compose.yaml` has a log size limit.
 - Dockerfiles install dependencies from `uv.lock` before copying code, and do not use cache mounts.
 - PyTorch on Linux stays CPU-only.
+- Services built from this repository run the code and configs from their image. Compose does not mount `src/` or `configs/` over them.
+
+## Releases
+
+- The Git tag is the only version. Do not change `version` in `pyproject.toml` for a **Release**.
+- Pull request titles appear in the release notes, so write them for a reader.
 
 ## Testing
 
